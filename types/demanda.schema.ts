@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { abogadoPatrocinanteIdSchema } from '@/lib/abogados/asignacion';
+import { esCasoIncumplimientoGrave, incumplimientoGravePayloadSchema } from '@/lib/demandas/incumplimientoGravePayload';
 
 export interface DemandaPersistenceData {
   abogadoPatrocinanteId: string | null;
@@ -306,6 +307,8 @@ export const demandaPayloadSchema = z
       .union([stringArray('materias', { maxItems: 50 }), z.undefined()])
       .transform((value) => value ?? []).default([]),
 
+    incumplimientoGrave: incumplimientoGravePayloadSchema.optional(),
+
     demandadoSols: z
       .array(demandadoSolSchema)
       .max(MAX_DEMANDADO_SOLIDARIOS, {
@@ -313,7 +316,16 @@ export const demandaPayloadSchema = z
       })
       .default([]),
   })
-  .strict();
+  .strict()
+  .superRefine((demanda, ctx) => {
+    if (demanda.incumplimientoGrave !== undefined && !esCasoIncumplimientoGrave(demanda)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['incumplimientoGrave'],
+        message: 'Los antecedentes de incumplimiento grave requieren la causal Despido / Disciplinario / Incumplimiento Grave.',
+      });
+    }
+  });
 
 export type DemandaPayload = z.infer<typeof demandaPayloadSchema>;
 

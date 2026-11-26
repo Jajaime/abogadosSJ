@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { exigirCsrf } from '@/lib/security/csrf';
 import { abogadoPatrocinanteIdSchema } from '@/lib/abogados/asignacion';
+import {
+  esCasoIncumplimientoGrave,
+  incumplimientoGravePayloadSchema,
+  tieneAntecedentesInformados,
+} from '@/lib/demandas/incumplimientoGravePayload';
 
 import { requirePerm, isElevated } from '@/lib/api-authz';
 import { prisma } from '@/lib/prisma';
@@ -65,7 +70,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
 
     const demanda = await prisma.demanda.findUnique({
       where: { id },
-      include: { demandadoSolidario: true },
+      include: { demandadoSolidario: true, incumplimientoGrave: true },
     });
     if (!demanda) {
       return NextResponse.json({ error: 'No encontrado' }, { status: 404 });
@@ -100,6 +105,24 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
 
     // admin/jefe_estudio pueden editar cualquiera; (abogado_redactor no llega acá por permiso)
     const data = await req.json();
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return NextResponse.json({ error: 'El cuerpo de la solicitud debe ser un objeto JSON.' }, { status: 400 });
+    }
+    const tieneCampoIncumplimiento = Object.prototype.hasOwnProperty.call(data, 'incumplimientoGrave');
+    let antecedentes: ReturnType<typeof incumplimientoGravePayloadSchema.parse> | null | undefined;
+    if (tieneCampoIncumplimiento) {
+      if (data.incumplimientoGrave === null) {
+        antecedentes = null; // eliminación explícita de toda la ficha
+      } else {
+        const analisis = incumplimientoGravePayloadSchema.safeParse(data.incumplimientoGrave);
+        if (!analisis.success) {
+          return NextResponse.json({
+            error: analisis.error.issues.map((issue) => issue.message).join('; '),
+          }, { status: 400 });
+        }
+        antecedentes = analisis.data;
+      }
+    }
     const updateData: any = {};
 
     if (Object.prototype.hasOwnProperty.call(data, 'abogadoPatrocinanteId')) {
@@ -185,8 +208,19 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
 
     const updated = await prisma.$transaction(async (tx) => {
       // valida existencia
-      const exists = await tx.demanda.findUnique({ where: { id } });
+      const exists = await tx.demanda.findUnique({
+        where: { id }, include: { incumplimientoGrave: true },
+      });
       if (!exists) return null;
+
+      const causalFinal = { ...exists, ...updateData };
+      const causalEsGrave = esCasoIncumplimientoGrave(causalFinal);
+      if (tieneCampoIncumplimiento && antecedentes !== null && !causalEsGrave) {
+        throw new Error('INCUMPLIMIENTO_CAUSAL_INCOMPATIBLE');
+      }
+      if (!causalEsGrave && exists.incumplimientoGrave && antecedentes !== null) {
+        throw new Error('INCUMPLIMIENTO_CAMBIO_CAUSAL_PENDIENTE_LIMPIEZA');
+      }
 
       // Conservar una asignación histórica a abogado inactivo es válido;
       // seleccionar uno inactivo como nueva asignación no lo es.
@@ -201,7 +235,28 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
         }
       }
 
-      await tx.demanda.update({ where: { id }, data: updateData });
+      if (Object.keys(updateData).length > 0) {
+        await tx.demanda.update({ where: { id }, data: updateData });
+      }
+
+      // Los campos omitidos se conservan. null explícito elimina la ficha.
+      if (tieneCampoIncumplimiento) {
+        if (antecedentes === null) {
+          await tx.demandaIncumplimientoGrave.deleteMany({ where: { demandaId: id } });
+        } else if (antecedentes && Object.keys(antecedentes).length > 0) {
+          if (tieneAntecedentesInformados(antecedentes)) {
+            await tx.demandaIncumplimientoGrave.upsert({
+              where: { demandaId: id },
+              update: antecedentes,
+              create: { demandaId: id, ...antecedentes },
+            });
+          } else {
+            await tx.demandaIncumplimientoGrave.updateMany({
+              where: { demandaId: id }, data: antecedentes,
+            });
+          }
+        }
+      }
 
       // reemplazo de demandadoSolidario si viene
       if (Array.isArray(data.demandadoSols)) {
@@ -221,7 +276,9 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
         }
       }
 
-      return tx.demanda.findUnique({ where: { id }, include: { demandadoSolidario: true } });
+      return tx.demanda.findUnique({
+        where: { id }, include: { demandadoSolidario: true, incumplimientoGrave: true },
+      });
     });
 
     if (!updated) {
@@ -235,6 +292,12 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
         { error: 'El abogado patrocinante no existe o está inactivo.' },
         { status: 422 }
       );
+    }
+    if (error instanceof Error && error.message === 'INCUMPLIMIENTO_CAUSAL_INCOMPATIBLE') {
+      return NextResponse.json({ error: 'Los antecedentes requieren la causal Incumplimiento Grave.' }, { status: 422 });
+    }
+    if (error instanceof Error && error.message === 'INCUMPLIMIENTO_CAMBIO_CAUSAL_PENDIENTE_LIMPIEZA') {
+      return NextResponse.json({ error: 'Para cambiar la causal, elimine explícitamente la ficha de incumplimiento grave (incumplimientoGrave: null).' }, { status: 409 });
     }
     if (typeof error?.message === 'string' && error.message.startsWith('Fecha inválida')) {
       return NextResponse.json({ error: error.message }, { status: 400 });

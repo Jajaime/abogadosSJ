@@ -5,6 +5,7 @@ import { ZodError } from 'zod';
 import { demandaPayloadSchema, MAX_DEMANDA_BODY_SIZE, toDemandaPersistence } from '@/types/demanda.schema';
 import { prisma } from '@/lib/prisma';
 import { requirePerm, isElevated } from '@/lib/api-authz';
+import { tieneAntecedentesInformados } from '@/lib/demandas/incumplimientoGravePayload';
 
 export const runtime = 'nodejs';
 
@@ -108,11 +109,14 @@ export async function POST(req: Request) {
       data: {
         ...data,
         usuarioId: session.userId, // 👈 dueño = usuario autenticado
+        incumplimientoGrave: body.incumplimientoGrave && tieneAntecedentesInformados(body.incumplimientoGrave)
+          ? { create: body.incumplimientoGrave }
+          : undefined,
         demandadoSolidario: demandadoSols.length
           ? { create: demandadoSols }
           : undefined,
       },
-      include: { demandadoSolidario: true },
+      include: { demandadoSolidario: true, incumplimientoGrave: true },
     });
 
     return NextResponse.json(mapDemanda(nuevaDemanda), { status: 201 });
