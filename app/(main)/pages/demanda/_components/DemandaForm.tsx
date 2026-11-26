@@ -21,6 +21,8 @@ import { Divider } from 'primereact/divider';
 // imports nuevos
 import { useRut } from '@/hooks/useRut';
 import { apiFetch } from '@/utils/apiClient';
+import { esCasoIncumplimientoGrave } from '@/lib/demandas/incumplimientoGravePayload';
+import IncumplimientoGraveFields, { fichaGraveVacia, hidratarFichaGrave, type FichaGraveForm } from '@/components/demanda/IncumplimientoGraveFields';
 
 import type { DemandaDTO, DemandadoSolDTO } from '@/types/demanda';
 import GestionarMesesAnos from '@/components/GestionarMesesAnos';
@@ -141,6 +143,11 @@ const DemandaForm: React.FC = () => {
     prestacionesAdeudadas: [],
     materias: [],
   });
+
+  // QA-DOCX-5.7.3C2: antecedentes de incumplimiento grave
+  const [incumplimientoGrave, setIncumplimientoGrave] =
+    useState<FichaGraveForm>(() => fichaGraveVacia());
+  const [fichaGraveOriginal, setFichaGraveOriginal] = useState(false);
 
   // Helper to update form fields
   const setField = (name: keyof typeof formData, val: any) =>
@@ -400,11 +407,21 @@ const DemandaForm: React.FC = () => {
           })
         );
 
+        // Cargar la ficha separadamente de los datos generales.
+        const fichaCargada = data.incumplimientoGrave as
+          Partial<FichaGraveForm> | null | undefined;
+
+        setFichaGraveOriginal(fichaCargada != null);
+        setIncumplimientoGrave(hidratarFichaGrave(fichaCargada));
+
+        const datosFormulario: DemandaDTO = { ...data };
+        delete datosFormulario.incumplimientoGrave;
+
         // Inicializa el hook del RUT cliente con lo traído
         rutCliente.setValue(data.run || '');
         rutEmpresa.setValue(data.rutRazonSocial || '');
         setFormData({
-          ...data,
+          ...datosFormulario,
           fechaNacimiento: data.fechaNacimiento || '',
           fechaInicioRelacionLaboral: data.fechaInicioRelacionLaboral || '',
           fechaTerminoRelaLaboral: data.fechaTerminoRelaLaboral || '',
@@ -523,6 +540,8 @@ const DemandaForm: React.FC = () => {
   };
 
   const resetAll = () => {
+    setIncumplimientoGrave(fichaGraveVacia());
+    setFichaGraveOriginal(false);
     setFormData((prev) => ({
       ...prev,
       // cliente
@@ -703,6 +722,25 @@ const DemandaForm: React.FC = () => {
       prestacionesAdeudadas: prestacionesNombres,
       materias: materiasNombres,
     };
+
+    // Enviar los antecedentes solo cuando corresponda a la causal.
+    if (esCasoIncumplimientoGrave(formData)) {
+      const tieneContenido = Object.values(incumplimientoGrave).some(
+        (valor) => typeof valor === 'string' && valor.trim().length > 0
+      );
+
+      if (fichaGraveOriginal || tieneContenido) {
+        payload.incumplimientoGrave = incumplimientoGrave;
+      }
+    } else if (fichaGraveOriginal) {
+      const confirmada = window.confirm(
+        'Esta demanda tiene antecedentes registrados de incumplimiento grave. ' +
+        'Al guardar con otra causal, se eliminará esa ficha. ¿Confirma su eliminación?'
+      );
+
+      if (!confirmada) return;
+      payload.incumplimientoGrave = null;
+    }
 
     try {
       const endpoint = isEdit ? `/api/demandas/${demandaId}` : '/api/demandas';
@@ -1368,6 +1406,20 @@ const DemandaForm: React.FC = () => {
                   optionLabel="name"
                   optionValue="name"
                   placeholder="Seleccione"
+                />
+              </div>
+            )}
+
+            {esCasoIncumplimientoGrave(formData) && (
+              <div className="col-12">
+                <IncumplimientoGraveFields
+                  value={incumplimientoGrave}
+                  onChange={(campo, valor) =>
+                    setIncumplimientoGrave((prev) => ({
+                      ...prev,
+                      [campo]: valor
+                    }))
+                  }
                 />
               </div>
             )}
