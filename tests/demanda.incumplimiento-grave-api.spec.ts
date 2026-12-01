@@ -212,3 +212,122 @@ describe('API antecedentes incumplimiento grave: operaciones con Prisma simulado
     }));
   });
 });
+
+describe('PUT /api/demandas/:id: casos positivos de materias', () => {
+  const casos = [
+    {
+      nombre: 'incorpora una materia válida',
+      iniciales: [],
+      payload: {
+        materias: ['Despido Injustificado'],
+      },
+      esperadas: ['Despido Injustificado'],
+      modificaMaterias: true,
+    },
+    {
+      nombre: 'actualiza con varias materias válidas',
+      iniciales: ['Despido Injustificado'],
+      payload: {
+        materias: [
+          'Despido Injustificado',
+          'Cobro de Prestaciones',
+        ],
+      },
+      esperadas: [
+        'Despido Injustificado',
+        'Cobro de Prestaciones',
+      ],
+      modificaMaterias: true,
+    },
+    {
+      nombre: 'conserva materias en una actualización parcial',
+      iniciales: ['Despido Injustificado'],
+      payload: {
+        funciones: 'Funciones actualizadas QA',
+      },
+      esperadas: ['Despido Injustificado'],
+      modificaMaterias: false,
+    },
+    {
+      nombre: 'conserva materias vacías en una demanda inicial',
+      iniciales: [],
+      payload: {
+        funciones: 'Funciones actualizadas QA',
+      },
+      esperadas: [],
+      modificaMaterias: false,
+    },
+  ];
+
+  for (const caso of casos) {
+    it(caso.nombre, async () => {
+      let registro = existente({
+        materias: [...caso.iniciales],
+        funciones: 'Funciones originales QA',
+      });
+
+      // Persistencia simulada exclusivamente en memoria.
+      mocks.find.mockImplementation(
+        async () => registro
+      );
+
+      mocks.update.mockImplementation(
+        async ({ data }) => {
+          registro = {
+            ...registro,
+            ...data,
+          };
+
+          return registro;
+        }
+      );
+
+      const response = await PUT(
+        peticion('PUT', caso.payload),
+        contexto
+      );
+
+      expect(response.status).toBe(200);
+
+      expect(mocks.perm).toHaveBeenCalledWith(
+        'updateDemanda'
+      );
+
+      expect(mocks.tx).toHaveBeenCalledTimes(1);
+
+      expect(mocks.update).toHaveBeenCalledTimes(1);
+
+      expect(mocks.update).toHaveBeenCalledWith({
+        where: { id: 3 },
+        data: caso.payload,
+      });
+
+      const datosActualizados =
+        mocks.update.mock.calls[0][0].data;
+
+      if (caso.modificaMaterias) {
+        expect(datosActualizados.materias)
+          .toEqual(caso.esperadas);
+      } else {
+        expect(datosActualizados)
+          .not.toHaveProperty('materias');
+      }
+
+      expect(registro).toMatchObject({
+        materias: caso.esperadas,
+      });
+
+      expect(await response.json()).toMatchObject({
+        id: 3,
+        materias: caso.esperadas,
+      });
+
+      // No alterar relaciones que no fueron solicitadas.
+      expect(mocks.upsertDetails).not.toHaveBeenCalled();
+      expect(mocks.updateDetails).not.toHaveBeenCalled();
+      expect(mocks.deleteDetails).not.toHaveBeenCalled();
+      expect(mocks.deleteSolidarios).not.toHaveBeenCalled();
+      expect(mocks.createSolidarios).not.toHaveBeenCalled();
+    });
+  }
+});

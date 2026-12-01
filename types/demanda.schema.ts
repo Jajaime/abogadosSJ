@@ -303,9 +303,31 @@ export const demandaPayloadSchema = z
       stringArray('prestacionesAdeudadas', { maxItems: 25 }),
       z.undefined(),
     ]).transform((value) => value ?? []).default([]),
+    // Permitir la creación inicial sin materias,
+    // pero rechazar elementos que no sean textos.
     materias: z
-      .union([stringArray('materias', { maxItems: 50 }), z.undefined()])
-      .transform((value) => value ?? []).default([]),
+      .array(
+        z.string({
+          error: "El campo 'materias' debe contener solo textos."
+        }).transform((value, ctx) => {
+          const sanitized = sanitizeText(value, 120);
+
+          if (!sanitized) {
+            ctx.addIssue({
+              code: 'custom',
+              message: "El campo 'materias' es obligatorio.",
+            });
+            return z.NEVER;
+          }
+
+          return sanitized;
+        })
+      )
+      .max(50, {
+        message: "El campo 'materias' supera el máximo de 50 elementos."
+      })
+      .transform((items) => Array.from(new Set(items)))
+      .default([]),
 
     incumplimientoGrave: incumplimientoGravePayloadSchema.optional(),
 

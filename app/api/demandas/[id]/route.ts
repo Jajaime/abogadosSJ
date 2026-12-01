@@ -105,6 +105,30 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
 
     // admin/jefe_estudio pueden editar cualquiera; (abogado_redactor no llega acá por permiso)
     const data = await req.json();
+
+    // Impedir que una edición enviada a la API deje las materias vacías.
+    // Las actualizaciones parciales que omiten el campo se mantienen.
+    if (
+      Object.prototype.hasOwnProperty.call(data ?? {}, 'materias') &&
+      (
+        !Array.isArray(data.materias) ||
+        data.materias.length === 0 ||
+        !data.materias.every(
+          (materia: unknown) =>
+            typeof materia === 'string' &&
+            materia.trim().length > 0
+        )
+      )
+    ) {
+      return NextResponse.json(
+        {
+          error: 'Debe seleccionar al menos una materia.',
+          code: 'DEMANDA_MATERIAS_REQUIRED',
+        },
+        { status: 422 }
+      );
+    }
+
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
       return NextResponse.json({ error: 'El cuerpo de la solicitud debe ser un objeto JSON.' }, { status: 400 });
     }

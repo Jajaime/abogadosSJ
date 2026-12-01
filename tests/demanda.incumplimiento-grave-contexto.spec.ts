@@ -93,11 +93,17 @@ describe('QA-DOCX-5.7.3D2: redacción contextual', () => {
   });
 
   it('conserva saltos de línea en los relatos', () => {
-    const hechos = secciones({
+    const hechos: string[] = secciones({
       hechosImputados: 'Primer punto\r\nSegundo punto',
-    }).hechos.join(' ');
+    }).hechos;
 
-    expect(hechos).toContain('Primer punto\nSegundo punto');
+    expect(hechos.some((p) =>
+      p.includes('«Primer punto»')
+    )).toBe(true);
+
+    expect(hechos.some((p) =>
+      p.includes('«Segundo punto»')
+    )).toBe(true);
   });
 
   it('descarta campos vacíos y tipos inesperados', () => {

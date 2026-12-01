@@ -683,6 +683,19 @@ const DemandaForm: React.FC = () => {
     if (radioValueFiniquito == null) missing.push('Finiquito/Reserva (Sí/No)');
 
     // Si hay faltantes, los mostramos y salimos
+    // Las materias se seleccionan al editar una demanda.
+    // Permitir la creación inicial sin materias.
+    // Exigir al menos una materia al guardar una edición.
+    if (
+      isEdit &&
+      !generatedButtons.some(
+        ({ name }) =>
+          typeof name === 'string' && name.trim().length > 0
+      )
+    ) {
+      missing.push('Materia de la demanda (seleccione al menos una)');
+    }
+
     if (missing.length) {
       setMissingFields(missing);
       toast.current?.show({

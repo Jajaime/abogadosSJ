@@ -151,3 +151,81 @@ describe('Campos opcionales omitidos con Zod 4', () => {
     expect(datos.materias).toEqual([]);
   });
 });
+
+describe('Validación estricta de materias en creación', () => {
+  const invalidas = [
+    ['campo nulo', null],
+    ['campo como texto', 'Despido Injustificado'],
+    ['campo como objeto', {}],
+    ['elemento numérico', [123]],
+    ['elemento objeto', [{}]],
+    ['elemento booleano', [true]],
+    ['elemento nulo', [null]],
+    ['solo espacios', [' ', '']],
+    ['materia válida y número', ['Despido Injustificado', 123]],
+    ['materia válida y null', ['Despido Injustificado', null]],
+    ['materia válida y espacios', ['Despido Injustificado', ' ']],
+    ['materia válida y objeto', ['Despido Injustificado', {}]],
+    ['caracteres de control', ['\u0000']],
+    ['más de 50 materias', Array.from(
+      { length: 51 },
+      (_, i) => `Materia ${i}`
+    )],
+  ] as const;
+
+  for (const [nombre, materias] of invalidas) {
+    it(`rechaza materias inválidas: ${nombre}`, () => {
+      const resultado = demandaPayloadSchema.safeParse({
+        ...demandaValida(),
+        materias,
+      });
+
+      expect(resultado.success).toBe(false);
+
+      if (!resultado.success) {
+        expect(resultado.error.issues.some(
+          issue => issue.path.includes('materias')
+        )).toBe(true);
+      }
+    });
+  }
+
+  const validas = [
+    ['arreglo vacío', [], []],
+    [
+      'una materia',
+      ['Despido Injustificado'],
+      ['Despido Injustificado'],
+    ],
+    [
+      'varias materias',
+      ['Despido Injustificado', 'Cobro de Prestaciones'],
+      ['Despido Injustificado', 'Cobro de Prestaciones'],
+    ],
+    [
+      'normalización y duplicados',
+      [' Despido Injustificado ', 'Despido  Injustificado'],
+      ['Despido Injustificado'],
+    ],
+    [
+      'límite de longitud existente',
+      ['A'.repeat(130)],
+      ['A'.repeat(120)],
+    ],
+  ] as const;
+
+  for (const [nombre, materias, esperadas] of validas) {
+    it(`acepta materias válidas: ${nombre}`, () => {
+      const resultado = demandaPayloadSchema.safeParse({
+        ...demandaValida(),
+        materias,
+      });
+
+      expect(resultado.success).toBe(true);
+
+      if (resultado.success) {
+        expect(resultado.data.materias).toEqual(esperadas);
+      }
+    });
+  }
+});
