@@ -93,6 +93,7 @@ model Demanda {
   abogadoPatrocinanteId      String?
   abogadoPatrocinante        Abogado? @relation("AbogadoPatrocinanteDemandas", fields: [abogadoPatrocinanteId], references: [id], onDelete: Restrict)
   demandadoSolidario         DemandadoSolidario[]
+  incumplimientoGrave        DemandaIncumplimientoGrave?
   documentos                 DemandaDocumento[]
   materias                   String[]             @default([])
   @@index([abogadoPatrocinanteId])
@@ -120,3 +121,19 @@ model DemandaDocumento {
   usuario    Usuario @relation("UsuarioDemandaDocumentos", fields: [usuarioId], references: [id], onDelete: Cascade)
 }
 
+// Antecedentes particulares del art. 160 N.º 7. No aplica a las demás causales.
+// Campos opcionales: su ausencia NO constituye un hecho afirmativo.
+model DemandaIncumplimientoGrave {
+  demandaId                  Int      @id
+  fechaCartaDespido          DateTime?
+  fechaRecepcionCarta        DateTime?
+  medioComunicacion          String?
+  fechaHechoImputado         DateTime?
+  hechosImputados            String?  @db.Text
+  descargosTrabajador        String?  @db.Text
+  antecedentesRespaldo       String?  @db.Text
+  observacionesComunicacion  String?  @db.Text
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+  demanda                    Demanda  @relation(fields: [demandaId], references: [id], onDelete: Cascade)
+}

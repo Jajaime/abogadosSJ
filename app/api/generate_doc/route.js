@@ -50,6 +50,7 @@ export async function POST(request) {
       where: { id: demandaId },
       include: {
         demandadoSolidario: true,
+        incumplimientoGrave: true,
         abogadoPatrocinante: {
           select: {
             id: true,

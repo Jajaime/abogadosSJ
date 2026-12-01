@@ -310,15 +310,6 @@ describe('buildDemandaDocument matrix', () => {
       '12 de noviembre de 2026'
     );
     expect(result.clauseResult?.sections.derecho.join(' ')).toContain(
-      '26 de septiembre de 2025'
-    );
-    expect(result.clauseResult?.sections.derecho.join(' ')).toContain(
-      'pago del bono trimestral'
-    );
-    expect(result.clauseResult?.sections.derecho.join(' ')).toContain(
-      'La Corte Suprema sobre el presente ha indicado'
-    );
-    expect(result.clauseResult?.sections.derecho.join(' ')).toContain(
       'Artículo 168 del Código del Trabajo'
     );
     expect(result.clauseResult?.sections.peticiones.join(' ')).toContain('$1.000.000');

@@ -313,3 +313,191 @@ describe('Orden de autenticación, permisos y CSRF', () => {
     });
   }
 });
+
+describe('PUT /api/demandas/:id: materias obligatorias', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const casos = [
+    ['arreglo vacío', []],
+    ['solo espacios', [' ', '', '   ']],
+    ['valor no válido', ''],
+    ['materias como texto', 'Despido Injustificado'],
+    ['materias nulas', null],
+    ['materia válida y null', ['Despido Injustificado', null]],
+    ['materia válida y número', ['Despido Injustificado', 123]],
+    ['materia válida y espacios', ['Despido Injustificado', ' ']],
+    ['materia válida y objeto', ['Despido Injustificado', {}]],
+  ] as const;
+
+  for (const [nombre, materias] of casos) {
+    it(`rechaza ${nombre} sin escribir en la BD`, async () => {
+      const request = new Request(
+        'http://localhost:3003/api/demandas/1',
+        {
+          method: 'PUT',
+          headers: {
+            'content-type': 'application/json',
+            'x-csrf-token': 'csrf-token-correcto',
+          },
+          body: JSON.stringify({ materias }),
+        }
+      );
+
+      const response = await demandaId.PUT(request, {
+        params: Promise.resolve({ id: '1' }),
+      });
+
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({
+        code: 'DEMANDA_MATERIAS_REQUIRED',
+      });
+
+      expect(mocks.requirePerm).toHaveBeenCalledWith(
+        'updateDemanda'
+      );
+
+      for (const write of Object.values(mocks.writes)) {
+        expect(write).not.toHaveBeenCalled();
+      }
+    });
+  }
+});
+
+describe('POST /api/demandas: validación estricta de materias', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.writes.demandaCreate.mockReset();
+  });
+
+  const demandaBase = () => ({
+    nombres: 'Ana',
+    apPaterno: 'Perez',
+    apMaterno: 'Soto',
+    run: '11111111-1',
+    fechaNacimiento: '1990-01-10',
+    nacionalidad: 'Chilena',
+    correoElectronico: 'ana@example.invalid',
+    estadoCivil: 'Soltera',
+    domicilioParticular: 'Domicilio ficticio QA',
+    nombreRazonSocial: 'Empresa Demo QA',
+    rutRazonSocial: '76123456-7',
+    domicilioRazonSocial: 'Domicilio empresa QA',
+    naturalezaContrato: 'Indefinido',
+    funciones: 'Administracion',
+    lugar: 'Antofagasta',
+    jornada: 'Completa',
+    registroAsistencia: true,
+    formaPago: 'Transferencia',
+    liquidacionSueldo: true,
+    fuero: 'No',
+    motivoTermino: 'Renuncia',
+  });
+
+  function solicitud(extra: Record<string, unknown>) {
+    return new Request(
+      'http://localhost:3003/api/demandas',
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-csrf-token': 'csrf-token-correcto',
+        },
+        body: JSON.stringify({
+          ...demandaBase(),
+          ...extra,
+        }),
+      }
+    );
+  }
+
+  const invalidas = [
+    ['campo nulo', null],
+    ['campo como texto', 'Despido Injustificado'],
+    ['elemento numérico', [123]],
+    ['elemento objeto', [{}]],
+    ['materia válida y número', ['Despido Injustificado', 123]],
+    ['materia válida y null', ['Despido Injustificado', null]],
+    ['materia válida y espacios', ['Despido Injustificado', ' ']],
+  ] as const;
+
+  for (const [nombre, materias] of invalidas) {
+    it(`rechaza ${nombre} sin escribir en la BD`, async () => {
+      const response = await demandas.POST(
+        solicitud({ materias })
+      );
+
+      expect(response.status).toBe(400);
+
+      expect(await response.json()).toMatchObject({
+        error: expect.any(String),
+      });
+
+      expect(mocks.requirePerm).toHaveBeenCalledWith(
+        'createDemanda'
+      );
+
+      expect(mocks.csrfCookie).toHaveBeenCalled();
+
+      for (const write of Object.values(mocks.writes)) {
+        expect(write).not.toHaveBeenCalled();
+      }
+    });
+  }
+
+  const validas = [
+    ['materias omitidas', {}, []],
+    ['materias vacías', { materias: [] }, []],
+    [
+      'materias válidas normalizadas',
+      {
+        materias: [
+          ' Despido Injustificado ',
+          'Cobro de Prestaciones',
+          'Despido Injustificado',
+        ],
+      },
+      ['Despido Injustificado', 'Cobro de Prestaciones'],
+    ],
+  ] as const;
+
+  for (const [nombre, extra, esperadas] of validas) {
+    it(`permite crear una demanda con ${nombre}`, async () => {
+      mocks.writes.demandaCreate.mockResolvedValueOnce({
+        id: 1,
+        materias: esperadas,
+        demandadoSolidario: [],
+      });
+
+      const response = await demandas.POST(
+        solicitud(extra)
+      );
+
+      expect(response.status).toBe(201);
+
+      expect(mocks.requirePerm).toHaveBeenCalledWith(
+        'createDemanda'
+      );
+
+      expect(mocks.csrfCookie).toHaveBeenCalled();
+
+      expect(mocks.writes.demandaCreate)
+        .toHaveBeenCalledTimes(1);
+
+      expect(mocks.writes.demandaCreate)
+        .toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              materias: esperadas,
+              usuarioId: mocks.session.userId,
+            }),
+          })
+        );
+
+      expect(await response.json()).toMatchObject({
+        materias: esperadas,
+      });
+    });
+  }
+});

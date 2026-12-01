@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { abogadoPatrocinanteIdSchema } from '@/lib/abogados/asignacion';
+import { esCasoIncumplimientoGrave, incumplimientoGravePayloadSchema } from '@/lib/demandas/incumplimientoGravePayload';
 
 export interface DemandaPersistenceData {
   abogadoPatrocinanteId: string | null;
@@ -302,9 +303,33 @@ export const demandaPayloadSchema = z
       stringArray('prestacionesAdeudadas', { maxItems: 25 }),
       z.undefined(),
     ]).transform((value) => value ?? []).default([]),
+    // Permitir la creación inicial sin materias,
+    // pero rechazar elementos que no sean textos.
     materias: z
-      .union([stringArray('materias', { maxItems: 50 }), z.undefined()])
-      .transform((value) => value ?? []).default([]),
+      .array(
+        z.string({
+          error: "El campo 'materias' debe contener solo textos."
+        }).transform((value, ctx) => {
+          const sanitized = sanitizeText(value, 120);
+
+          if (!sanitized) {
+            ctx.addIssue({
+              code: 'custom',
+              message: "El campo 'materias' es obligatorio.",
+            });
+            return z.NEVER;
+          }
+
+          return sanitized;
+        })
+      )
+      .max(50, {
+        message: "El campo 'materias' supera el máximo de 50 elementos."
+      })
+      .transform((items) => Array.from(new Set(items)))
+      .default([]),
+
+    incumplimientoGrave: incumplimientoGravePayloadSchema.optional(),
 
     demandadoSols: z
       .array(demandadoSolSchema)
@@ -313,7 +338,16 @@ export const demandaPayloadSchema = z
       })
       .default([]),
   })
-  .strict();
+  .strict()
+  .superRefine((demanda, ctx) => {
+    if (demanda.incumplimientoGrave !== undefined && !esCasoIncumplimientoGrave(demanda)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['incumplimientoGrave'],
+        message: 'Los antecedentes de incumplimiento grave requieren la causal Despido / Disciplinario / Incumplimiento Grave.',
+      });
+    }
+  });
 
 export type DemandaPayload = z.infer<typeof demandaPayloadSchema>;
 
