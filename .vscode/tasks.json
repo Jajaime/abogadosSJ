@@ -1,0 +1,119 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "ASJ: Estado",
+      "type": "process",
+      "command": "docker",
+      "args": [
+        "compose",
+        "-p",
+        "abogadossj-dev",
+        "-f",
+        "compose.dev.yaml",
+        "ps"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "ASJ: Logs Web",
+      "type": "process",
+      "command": "docker",
+      "args": [
+        "compose",
+        "-p",
+        "abogadossj-dev",
+        "-f",
+        "compose.dev.yaml",
+        "logs",
+        "--tail",
+        "100",
+        "web"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "ASJ: Typecheck",
+      "type": "process",
+      "command": "docker",
+      "args": [
+        "compose",
+        "-p",
+        "abogadossj-dev",
+        "-f",
+        "compose.dev.yaml",
+        "exec",
+        "-T",
+        "web",
+        "npm",
+        "run",
+        "typecheck"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [
+        "$tsc"
+      ],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "ASJ: Lint",
+      "type": "process",
+      "command": "docker",
+      "args": [
+        "compose",
+        "-p",
+        "abogadossj-dev",
+        "-f",
+        "compose.dev.yaml",
+        "exec",
+        "-T",
+        "web",
+        "npm",
+        "run",
+        "lint",
+        "--",
+        "--quiet"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "ASJ: Validar codigo",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "ASJ: Typecheck",
+        "ASJ: Lint"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}
