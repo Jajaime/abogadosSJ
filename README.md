@@ -1,24 +1,68 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# ABOGADOS SJ
 
-## Getting Started
+Plataforma de gestión de demandas laborales y generación
+de documentos jurídicos.
 
-First, run the development server:
+## Tecnologías
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- Next.js
+- React
+- TypeScript
+- PrimeReact / Sakai
+- Prisma ORM
+- PostgreSQL
+- Docker Compose
+- Vitest
+- Playwright
+- GitHub Actions
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Ambiente de desarrollo
 
-## Learn More
+El desarrollo local se realiza mediante WSL, Visual Studio
+Code y Docker Compose.
 
-To learn more about Next.js, take a look at the following resources:
+Node.js está definido en el archivo `.nvmrc`.
 
--   [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
--   [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Inicio rápido
+
+Para un ambiente previamente configurado:
+
+    cd ~/proyectos/abogadosSJ
+    nvm use
+    abogadossj start
+    code .
+
+Aplicación local:
+
+http://localhost:3003
+
+### Comandos principales
+
+    abogadossj status
+    abogadossj logs
+    abogadossj check
+    abogadossj test
+    abogadossj audit
+    abogadossj help
+
+Las pruebas unitarias se ejecutan en un contenedor
+aislado, sin acceso a la base de datos habitual.
+
+## Documentación
+
+- [Manual de desarrollo local](docs/LOCAL_DEVELOPMENT.md)
+- [QA causal 5.7 - Incumplimiento grave](docs/QA_CAUSAL_57_INCUMPLIMIENTO_GRAVE.md)
+
+## Referencias técnicas
+
+- https://nextjs.org/docs
+- https://primereact.org/templates/sakai
+- https://sakai.primereact.org/documentation
+
+## Seguridad
+
+No incorporar credenciales, archivos de entorno privados,
+respaldos ni información jurídica de clientes al repositorio.
+
+Las bases de datos de desarrollo e integración deben
+mantenerse separadas.
