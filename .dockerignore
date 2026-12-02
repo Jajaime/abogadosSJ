@@ -7,3 +7,13 @@ build
 .env*
 npm-debug.log*
 *.pem
+
+# Configuracion local y artefactos de desarrollo
+.npmrc
+**/.npmrc
+compose.local.yaml
+qa-docx-preview/
+test-results/
+playwright-report/
+*.tsbuildinfo
+**/*.tsbuildinfo

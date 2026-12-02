@@ -40,3 +40,11 @@ next-env.d.ts
 
 # Documentos temporales de validación QA
 /qa-docx-preview/
+
+# ABOGADOS SJ - configuracion local
+.npmrc
+/compose.local.yaml
+
+# Plantillas de entorno sin credenciales reales
+!.env.docker.example
+!.env.integration.example
