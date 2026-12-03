@@ -218,6 +218,10 @@ jobs:
             -f compose.vps-app.yaml \
             config --quiet
 
+      - name: Validate deployment backup script
+        run: |
+          bash -n scripts/deployment/backup-vps.sh
+
       - name: Build Docker image
         run: |
           docker build \

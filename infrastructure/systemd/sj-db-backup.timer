@@ -1,0 +1,11 @@
+[Unit]
+Description=SJ Abogados - Respaldo diario PostgreSQL
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 America/Santiago
+Persistent=true
+RandomizedDelaySec=5min
+Unit=sj-db-backup.service
+
+[Install]
+WantedBy=timers.target
