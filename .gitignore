@@ -48,3 +48,8 @@ next-env.d.ts
 # Plantillas de entorno sin credenciales reales
 !.env.docker.example
 !.env.integration.example
+
+# ABOGADOS SJ - despliegue VPS
+!.env.vps.example
+.env.vps
+.env.vps.local

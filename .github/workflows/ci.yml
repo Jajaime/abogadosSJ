@@ -189,3 +189,91 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  docker_build:
+    name: Docker Build and Smoke Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    needs:
+      - quality
+      - postgres_integration
+      - playwright_e2e
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Define release tag
+        shell: bash
+        run: |
+          echo "SJ_RELEASE_TAG=${GITHUB_SHA:0:12}" >> "$GITHUB_ENV"
+
+      - name: Validate VPS Docker Compose
+        run: |
+          docker compose \
+            --env-file .env.vps.example \
+            -f compose.vps-app.yaml \
+            config --quiet
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            --progress=plain \
+            -t "sj-web:${SJ_RELEASE_TAG}" .
+
+      - name: Verify non-root execution
+        run: |
+          UID_CONTAINER=$(docker run --rm \
+            --entrypoint id \
+            "sj-web:${SJ_RELEASE_TAG}" -u)
+
+          test "$UID_CONTAINER" = "1000"
+
+          echo "OK: Non-root container"
+
+      - name: Verify sensitive files exclusion
+        run: |
+          docker run --rm \
+            --entrypoint sh \
+            "sj-web:${SJ_RELEASE_TAG}" \
+            -c 'test -z "$(find /app -maxdepth 1 \( -name ".env*" -o -name ".npmrc" -o -name ".git" -o -name "compose.local.yaml" \) -print)"'
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          JWT_TEST=$(openssl rand -hex 48)
+
+          trap 'docker logs sj-ci-smoke 2>/dev/null || true; docker rm -f sj-ci-smoke 2>/dev/null || true' EXIT
+
+          docker run -d \
+            --name sj-ci-smoke \
+            -p 127.0.0.1:33003:3000 \
+            -e DATABASE_URL="postgresql://test:test@127.0.0.1:5432/test" \
+            -e JWT_CURRENT_KID=ci \
+            -e JWT_SECRETS="ci:${JWT_TEST}" \
+            -e JWT_ISSUER=sj-ci \
+            -e JWT_AUDIENCE=sj-ci \
+            "sj-web:${SJ_RELEASE_TAG}"
+
+          for attempt in $(seq 1 30); do
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' \
+              --max-time 3 \
+              http://127.0.0.1:33003/auth/login)" = "200" ]; then
+
+              echo "OK: Next.js container is responding"
+              exit 0
+            fi
+
+            sleep 2
+          done
+
+          echo "ERROR: Smoke test failed"
+          exit 1
+
+      - name: Docker image information
+        run: |
+          docker image inspect "sj-web:${SJ_RELEASE_TAG}" \
+            --format 'OS={{.Os}} ARCH={{.Architecture}} USER={{.Config.User}} SIZE={{.Size}}'
