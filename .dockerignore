@@ -1,19 +1,37 @@
 .git
+.github
+
 node_modules
 .next
+out
 coverage
 dist
 build
-.env*
-npm-debug.log*
-*.pem
 
-# Configuracion local y artefactos de desarrollo
+.env*
+**/.env*
 .npmrc
 **/.npmrc
-compose.local.yaml
-qa-docx-preview/
-test-results/
-playwright-report/
+
+*.pem
+**/*.pem
+*.key
+**/*.key
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+.vscode
+.devcontainer
+
+playwright-report
+test-results
+qa-docx-preview
+
+temp.txt
+.DS_Store
 *.tsbuildinfo
-**/*.tsbuildinfo
+
+# Configuracion privada local
+compose.local.yaml
