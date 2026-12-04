@@ -90,8 +90,12 @@ verify_services() {
         wget -q -O /dev/null \
         http://sj-web:3000/auth/login || return 1
 
-    # SJ conserva temporalmente Basic Auth.
-    [[ "$(http_code "$SJ_URL/auth/login")" == "401" ]] \
+    # Login accesible directamente mediante HTTPS.
+    [[ "$(http_code "$SJ_URL/auth/login")" == "200" ]] \
+        || return 1
+
+    # Las demandas requieren una sesion autenticada.
+    [[ "$(http_code "$SJ_URL/api/demandas")" == "401" ]] \
         || return 1
 
     [[ "$(http_code https://tunupadata.cl)" == "200" ]] \
