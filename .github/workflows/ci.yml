@@ -218,9 +218,22 @@ jobs:
             -f compose.vps-app.yaml \
             config --quiet
 
-      - name: Validate deployment backup script
+      - name: Validate DevOps scripts
         run: |
           bash -n scripts/deployment/backup-vps.sh
+          bash -n scripts/deployment/deploy-vps.sh
+          python3 -m py_compile scripts/deployment/check-github-ci.py
+
+      - name: ShellCheck DevOps scripts
+        run: |
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y shellcheck
+          fi
+
+          shellcheck --severity=warning \
+            scripts/deployment/backup-vps.sh \
+            scripts/deployment/deploy-vps.sh
 
       - name: Build Docker image
         run: |
