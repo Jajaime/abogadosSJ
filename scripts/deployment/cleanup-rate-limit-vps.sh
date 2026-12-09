@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 
 # SJ Abogados - Limpieza de contadores de autenticacion.
