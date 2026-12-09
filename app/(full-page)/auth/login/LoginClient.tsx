@@ -17,6 +17,33 @@ const LoginPage = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [retryUntil, setRetryUntil] = useState(0);
+  const [retrySeconds, setRetrySeconds] = useState(0);
+
+  const isRateLimited = retrySeconds > 0;
+
+  const retryLabel =
+    `${Math.floor(retrySeconds / 60)}:` +
+    `${retrySeconds % 60}`.padStart(2, '0');
+
+  React.useEffect(() => {
+    if (!retryUntil) return;
+
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(
+        0,
+        Math.ceil((retryUntil - Date.now()) / 1000)
+      );
+
+      setRetrySeconds(remaining);
+
+      if (remaining === 0) {
+        window.clearInterval(timer);
+      }
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [retryUntil]);
   const { layoutConfig } = useContext(LayoutContext);
   const message = useRef<Messages>(null);
   const [checked, setChecked] = useState(false);
@@ -44,6 +71,11 @@ const LoginPage = () => {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+
+    if (submitting || Date.now() < retryUntil) {
+      return;
+    }
+
     if (!email || !password) {
       showErrorMessage('Correo y contraseña son obligatorios.');
       return;
@@ -60,6 +92,27 @@ const LoginPage = () => {
       });
 
       const data = await response.json().catch(() => null);
+
+      if (response.status === 429) {
+        const retryAfter =
+          response.headers.get('Retry-After');
+
+        const parsed = Number(retryAfter);
+
+        const seconds =
+          retryAfter !== null &&
+          Number.isSafeInteger(parsed) &&
+          parsed > 0
+            ? parsed
+            : 60;
+
+        setRetrySeconds(seconds);
+        setRetryUntil(Date.now() + seconds * 1000);
+
+        message.current?.clear();
+
+        return;
+      }
 
       if (!response.ok) {
         const detail = data?.detail || data?.error || 'Credenciales inválidas.';
@@ -136,6 +189,33 @@ const LoginPage = () => {
 
               <Messages ref={message} />
 
+              {isRateLimited && (
+                <div
+                  className="surface-800 border-round-lg p-3"
+                  role="status"
+                >
+                  <div className="flex align-items-center gap-2 text-yellow-400 font-medium">
+                    <i
+                      className="pi pi-exclamation-triangle"
+                      aria-hidden="true"
+                    />
+                    Demasiados intentos de inicio de sesión
+                  </div>
+
+                  <p className="text-0 mt-2 mb-2">
+                    Por seguridad, debes esperar antes de
+                    volver a intentar ingresar.
+                  </p>
+
+                  <div
+                    className="text-yellow-400 text-2xl font-bold text-center"
+                    aria-live="off"
+                  >
+                    {retryLabel}
+                  </div>
+                </div>
+              )}
+
               <div className="flex align-items-center justify-content-between">
                 <div className="flex align-items-center">
                   <Checkbox inputId="rememberme1" checked={checked} onChange={(e) => setChecked(e.checked ?? false)} className="mr-2" aria-checked={checked} />
@@ -143,7 +223,7 @@ const LoginPage = () => {
                 </div>
               </div>
 
-              <Button type="submit" label="Ingresar" className="w-full p-3 text-xl" loading={submitting} disabled={submitting} />
+              <Button type="submit" label="Ingresar" className="w-full p-3 text-xl" loading={submitting} disabled={submitting || isRateLimited} />
             </form>
           </div>
         </div>

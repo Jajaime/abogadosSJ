@@ -127,7 +127,11 @@ jobs:
         run: npx prisma migrate status
 
       - name: Run PostgreSQL integration tests
-        run: npx vitest run tests/integration.postgres.spec.ts tests/integration.auth-sessions.spec.ts
+        run: |
+          npx vitest run \
+            tests/integration.postgres.spec.ts \
+            tests/integration.auth-sessions.spec.ts \
+            tests/integration.rate-limit.spec.ts
 
   playwright_e2e:
     name: Playwright E2E
@@ -172,6 +176,13 @@ jobs:
           echo "JWT_CURRENT_KID=e2e" >> "$GITHUB_ENV"
           printf 'JWT_SECRETS=e2e:%s\n' "$(node -e "process.stdout.write(require('node:crypto').randomBytes(48).toString('base64url'))")" >> "$GITHUB_ENV"
 
+      - name: Configure isolated rate limit key
+        shell: bash
+        run: |
+          RATE_LIMIT_SECRET=$(openssl rand -hex 32)
+          echo "::add-mask::$RATE_LIMIT_SECRET"
+          printf 'LOGIN_RATE_LIMIT_SECRET=%s\n' "$RATE_LIMIT_SECRET" >> "$GITHUB_ENV"
+
       - name: Apply isolated PostgreSQL migrations
         run: npx prisma migrate deploy
 
@@ -179,7 +190,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run Playwright E2E
-        run: npx playwright test
+        run: npx playwright test --workers=1 --retries=0
 
       - name: Upload Playwright failure traces
         if: failure()
@@ -221,6 +232,7 @@ jobs:
       - name: Validate DevOps scripts
         run: |
           bash -n scripts/deployment/backup-vps.sh
+          bash -n scripts/deployment/cleanup-rate-limit-vps.sh
           bash -n scripts/deployment/deploy-vps.sh
           python3 -m py_compile scripts/deployment/check-github-ci.py
 
@@ -233,7 +245,8 @@ jobs:
 
           shellcheck --severity=warning \
             scripts/deployment/backup-vps.sh \
-            scripts/deployment/deploy-vps.sh
+            scripts/deployment/deploy-vps.sh \
+            scripts/deployment/cleanup-rate-limit-vps.sh
 
       - name: Build Docker image
         run: |
@@ -262,6 +275,8 @@ jobs:
         shell: bash
         run: |
           JWT_TEST=$(openssl rand -hex 48)
+          RATE_LIMIT_TEST=$(openssl rand -hex 32)
+          echo "::add-mask::$RATE_LIMIT_TEST"
 
           trap 'docker logs sj-ci-smoke 2>/dev/null || true; docker rm -f sj-ci-smoke 2>/dev/null || true' EXIT
 
@@ -269,6 +284,7 @@ jobs:
             --name sj-ci-smoke \
             -p 127.0.0.1:33003:3000 \
             -e DATABASE_URL="postgresql://test:test@127.0.0.1:5432/test" \
+            -e LOGIN_RATE_LIMIT_SECRET="${RATE_LIMIT_TEST}" \
             -e JWT_CURRENT_KID=ci \
             -e JWT_SECRETS="ci:${JWT_TEST}" \
             -e JWT_ISSUER=sj-ci \
