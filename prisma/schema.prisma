@@ -137,3 +137,11 @@ model DemandaIncumplimientoGrave {
   updatedAt                  DateTime @updatedAt
   demanda                    Demanda  @relation(fields: [demandaId], references: [id], onDelete: Cascade)
 }
+
+model LoginRateLimit {
+  key       String   @id @db.VarChar(64)
+  attempts  Int      @default(0)
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
