@@ -248,6 +248,15 @@ jobs:
             scripts/deployment/deploy-vps.sh \
             scripts/deployment/cleanup-rate-limit-vps.sh
 
+      - name: Test supervised deployment policy
+        run: |
+          python3 -B -m unittest discover \
+            -s tests/devops \
+            -p 'test_*.py' \
+            -v
+          node --check scripts/deployment/migrate-rate-limit.cjs
+          node --test tests/devops/test_migrate_rate_limit.cjs
+
       - name: Build Docker image
         run: |
           docker build \

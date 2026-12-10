@@ -24,7 +24,7 @@ fail() {
     exit 1
 }
 
-for cmd in docker flock mktemp sha256sum mv date; do
+for cmd in docker flock mktemp sha256sum mv date sync; do
     command -v "$cmd" >/dev/null 2>&1 \
         || fail "Comando no disponible: $cmd"
 done
@@ -104,7 +104,13 @@ docker exec -i "$CONTAINER" \
 [[ ! -e "$DEST" ]] \
     || fail "El directorio de destino ya existe"
 
+# Persistir el respaldo antes de publicarlo.
+sync -f "$TEMP"
+
 mv -T -- "$TEMP" "$DEST"
+
+# Confirmar persistencia del directorio publicado.
+sync -f "$BACKUP_DIR"
 
 log "OK: Respaldo generado y verificado"
 
