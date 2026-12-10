@@ -85,3 +85,66 @@
     line-height: 1;
     flex-shrink: 0;
 }
+
+/* RadioButton PrimeReact 10: ocultar el input nativo sin perder accesibilidad. */
+.p-radiobutton {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+
+    input[type='radio'] {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+    }
+
+    input[type='radio']:disabled {
+        cursor: default;
+    }
+}
+
+/* Centrar el indicador circular del RadioButton. */
+.p-radiobutton .p-radiobutton-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+}
+
+.p-radiobutton .p-radiobutton-box .p-radiobutton-icon {
+    display: block;
+    width: 12px;
+    height: 12px;
+    flex: 0 0 12px;
+    border-radius: 50%;
+    margin: 0;
+    position: static;
+}
+
+/* Compatibilidad con el estado seleccionado del contenedor y del input. */
+.p-radiobutton.p-highlight .p-radiobutton-box,
+.p-radiobutton[data-p-highlight='true'] .p-radiobutton-box,
+.p-radiobutton:has(input[type='radio']:checked) .p-radiobutton-box {
+    background: var(--primary-color, #3B82F6);
+    border-color: var(--primary-color, #3B82F6);
+}
+
+.p-radiobutton.p-highlight .p-radiobutton-icon,
+.p-radiobutton[data-p-highlight='true'] .p-radiobutton-icon,
+.p-radiobutton:has(input[type='radio']:checked) .p-radiobutton-icon {
+    background: var(--primary-color-text, #ffffff);
+    transform: scale(1);
+    visibility: visible;
+}
+
+/* Mantener una indicación visible al navegar con teclado. */
+.p-radiobutton:has(input[type='radio']:focus-visible) .p-radiobutton-box {
+    outline: 2px solid var(--primary-color, #3B82F6);
+    outline-offset: 2px;
+}

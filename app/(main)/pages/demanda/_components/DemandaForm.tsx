@@ -1544,7 +1544,7 @@ const DemandaForm: React.FC = () => {
 
                           <div className="p-fluid formgrid grid">
                               <div className="field col-12 md:col-6">
-                                  <Dropdown id="materia" value={null} options={dropdownItemsMateria} optionLabel="name" placeholder="Seleccione una materia" onChange={(e) => handleAddButton(e.value)} />
+                                  <Dropdown id="materia" value={null} options={dropdownItemsMateria} optionLabel="name" filter filterBy="name" filterPlaceholder="Buscar materia..." filterMatchMode="contains" emptyFilterMessage="No se encontraron materias." resetFilterOnHide placeholder="Seleccione una materia" onChange={(e) => handleAddButton(e.value)} />
                               </div>
                           </div>
 
