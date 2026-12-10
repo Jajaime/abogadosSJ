@@ -1,0 +1,20 @@
+
+[Unit]
+Description=SJ Abogados - Limpieza de contadores de autenticacion
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=tunupaadmin
+SupplementaryGroups=docker
+
+ExecStart=/usr/local/sbin/sj-rate-limit-cleanup
+
+TimeoutStartSec=90
+UMask=0077
+NoNewPrivileges=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=sj-rate-limit-cleanup

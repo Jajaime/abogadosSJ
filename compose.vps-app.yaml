@@ -51,6 +51,8 @@ services:
 
       DATABASE_URL: postgresql://${SJ_DB_USER:?required}:${SJ_DB_PASSWORD:?required}@db:5432/${POSTGRES_DB:?required}?schema=public
 
+      LOGIN_RATE_LIMIT_SECRET: ${LOGIN_RATE_LIMIT_SECRET:?required}
+
       JWT_SECRETS: ${JWT_SECRETS:?required}
       JWT_CURRENT_KID: ${JWT_CURRENT_KID:?required}
       JWT_ISSUER: sj-abogados

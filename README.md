@@ -50,6 +50,8 @@ aislado, sin acceso a la base de datos habitual.
 
 ## Documentación
 
+- [Seguridad - Rate limiting de autenticación](docs/AUTH_RATE_LIMIT.md)
+
 - [Manual de desarrollo local](docs/LOCAL_DEVELOPMENT.md)
 - [QA causal 5.7 - Incumplimiento grave](docs/QA_CAUSAL_57_INCUMPLIMIENTO_GRAVE.md)
 

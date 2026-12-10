@@ -53,3 +53,7 @@ next-env.d.ts
 !.env.vps.example
 .env.vps
 .env.vps.local
+
+# Python generated files
+__pycache__/
+*.py[cod]

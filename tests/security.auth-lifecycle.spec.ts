@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   findUser: vi.fn(),
+  consumeIp: vi.fn(),
+  consumeAccount: vi.fn(),
   compare: vi.fn(),
   createSession: vi.fn(),
   buildCookies: vi.fn(),
@@ -12,6 +14,15 @@ const mocks = vi.hoisted(() => ({
   requireSession: vi.fn(),
   resolveSessionId: vi.fn(),
   revokeSession: vi.fn(),
+}));
+
+vi.mock('@/lib/security/login-rate-limit', () => ({
+  consumeLoginIp: mocks.consumeIp,
+  consumeLoginAccount: mocks.consumeAccount,
+}));
+
+vi.mock('@/lib/security/client-ip', () => ({
+  getLoginClientIp: () => '127.0.0.1',
 }));
 
 vi.mock('@/lib/prisma', () => ({
@@ -90,6 +101,8 @@ beforeEach(() => {
   vi.resetAllMocks();
 
   mocks.findUser.mockResolvedValue(null);
+  mocks.consumeIp.mockResolvedValue({ allowed: true });
+  mocks.consumeAccount.mockResolvedValue({ allowed: true });
   mocks.compare.mockResolvedValue(false);
   mocks.createSession.mockResolvedValue(issued);
   mocks.rotate.mockResolvedValue(issued);
@@ -181,6 +194,142 @@ describe('POST /api/login', () => {
       .toBe('access-prueba');
     expect(response.headers.get('cache-control'))
       .toBe('no-store');
+  });
+});
+
+
+describe('Rate limiting del login', () => {
+  const credentials = {
+    email: 'usuario@example.test',
+    password: 'clave-prueba',
+  };
+
+  it('rechaza una IP bloqueada antes de consultar usuarios', async () => {
+    mocks.consumeIp.mockResolvedValue({
+      allowed: false,
+      retryAfterSeconds: 600,
+    });
+
+    const response = await login(
+      request('/api/login', credentials)
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after'))
+      .toBe('600');
+    expect(response.headers.get('cache-control'))
+      .toBe('no-store');
+
+    expect(mocks.consumeAccount)
+      .not.toHaveBeenCalled();
+    expect(mocks.findUser).not.toHaveBeenCalled();
+    expect(mocks.compare).not.toHaveBeenCalled();
+    expect(mocks.createSession).not.toHaveBeenCalled();
+  });
+
+  it('rechaza una cuenta bloqueada antes de ejecutar bcrypt', async () => {
+    mocks.consumeAccount.mockResolvedValue({
+      allowed: false,
+      retryAfterSeconds: 300,
+    });
+
+    const response = await login(
+      request('/api/login', credentials)
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after'))
+      .toBe('300');
+
+    expect(mocks.findUser).not.toHaveBeenCalled();
+    expect(mocks.compare).not.toHaveBeenCalled();
+    expect(mocks.createSession).not.toHaveBeenCalled();
+  });
+
+  it('contabiliza solicitudes con datos malformados por IP', async () => {
+    const response = await login(
+      request('/api/login', {
+        email: 'invalido',
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(mocks.consumeIp).toHaveBeenCalledTimes(1);
+    expect(mocks.consumeAccount)
+      .not.toHaveBeenCalled();
+    expect(mocks.findUser).not.toHaveBeenCalled();
+  });
+
+  it('normaliza el correo antes de limitar la cuenta', async () => {
+    await login(
+      request('/api/login', {
+        email: 'USUARIO@EXAMPLE.TEST',
+        password: 'clave-prueba',
+      })
+    );
+
+    expect(mocks.consumeAccount)
+      .toHaveBeenCalledWith('usuario@example.test');
+  });
+
+  it('contabiliza intentos de usuarios inexistentes', async () => {
+    mocks.findUser.mockResolvedValue(null);
+
+    const response = await login(
+      request('/api/login', credentials)
+    );
+
+    expect(response.status).toBe(401);
+    expect(mocks.consumeIp).toHaveBeenCalledTimes(1);
+    expect(mocks.consumeAccount)
+      .toHaveBeenCalledTimes(1);
+  });
+
+  it('falla de forma segura si el limitador IP no esta disponible', async () => {
+    mocks.consumeIp.mockRejectedValue(
+      new Error('DATABASE_UNAVAILABLE')
+    );
+
+    const response = await login(
+      request('/api/login', credentials)
+    );
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('cache-control'))
+      .toBe('no-store');
+
+    expect(mocks.findUser).not.toHaveBeenCalled();
+    expect(mocks.createSession).not.toHaveBeenCalled();
+  });
+
+  it('falla de forma segura si falta la clave HMAC', async () => {
+    mocks.consumeAccount.mockRejectedValue(
+      new Error('LOGIN_RATE_LIMIT_SECRET_INVALID')
+    );
+
+    const response = await login(
+      request('/api/login', credentials)
+    );
+
+    expect(response.status).toBe(503);
+    expect(mocks.findUser).not.toHaveBeenCalled();
+    expect(mocks.createSession).not.toHaveBeenCalled();
+  });
+
+  it('no emite cookies cuando supera el limite', async () => {
+    mocks.consumeAccount.mockResolvedValue({
+      allowed: false,
+      retryAfterSeconds: 60,
+    });
+
+    const response = await login(
+      request('/api/login', credentials)
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(mocks.createSession).not.toHaveBeenCalled();
+    expect(mocks.buildCookies).not.toHaveBeenCalled();
   });
 });
 

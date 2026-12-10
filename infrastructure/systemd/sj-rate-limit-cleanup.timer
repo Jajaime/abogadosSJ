@@ -1,0 +1,13 @@
+
+[Unit]
+Description=SJ Abogados - Limpieza periodica del rate limiter
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=5min
+AccuracySec=1min
+Unit=sj-rate-limit-cleanup.service
+
+[Install]
+WantedBy=timers.target
