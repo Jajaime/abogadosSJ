@@ -1,14 +1,15 @@
 import type { Metadata } from 'next';
 import AppConfig from '../../layout/AppConfig';
 import React from 'react';
+import { BRANDING } from '@/lib/config/branding';
 
 interface SimpleLayoutProps {
     children: React.ReactNode;
 }
 
 export const metadata: Metadata = {
-    title: 'Ss&Cía-Abogados',
-    description: 'Agencia jurídica que ofrece servicios legales de alta calidad.',
+    title: BRANDING.browserTitle,
+    description: BRANDING.applicationName,
 
 };
 

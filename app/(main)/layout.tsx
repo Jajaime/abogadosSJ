@@ -1,20 +1,22 @@
 import type { Metadata } from 'next';
 import React from 'react';
 import Layout from '../../layout/layout';
+import { BRANDING } from '@/lib/config/branding';
 
 interface AppLayoutProps {
     children: React.ReactNode;
 }
 
+
 export const metadata: Metadata = {
-    title: 'Ss&Cía-Abogados',
-    description: 'Agencia juridica que ofrece servicios legales de alta calidad.',
+    title: BRANDING.browserTitle,
+    description: BRANDING.applicationName,
     robots: { index: false, follow: false },
     openGraph: {
         type: 'website',
-        title: 'Abogados Ss&Cía',
+        title: BRANDING.browserTitle,
         url: 'https://www.ssycia.cl',
-        description: '',
+        description: BRANDING.applicationName,
         images: ['https://www.primefaces.org/static/social/sakai-react.png'],
         ttl: 604800
     },
@@ -22,6 +24,7 @@ export const metadata: Metadata = {
         icon: '/favicon.ico'
     }
 };
+
 
 export const viewport = {
     width: 'device-width',
