@@ -42,7 +42,7 @@ function demandaValida() {
     nombres: 'Persona', apPaterno: 'Ejemplo', apMaterno: 'QA', run: '11111111-1',
     fechaNacimiento: '1990-01-10', nacionalidad: 'Chilena', correoElectronico: 'qa@example.com',
     estadoCivil: 'Soltera', domicilioParticular: 'Calle Uno',
-    nombreRazonSocial: 'Empresa QA', rutRazonSocial: '76123456-7', domicilioRazonSocial: 'Calle Dos',
+    nombreRazonSocial: 'Empresa QA', rutRazonSocial: '76123456-0', domicilioRazonSocial: 'Calle Dos',
     naturalezaContrato: 'Indefinido', funciones: 'Analista', lugar: 'Antofagasta',
     jornada: 'Completa', registroAsistencia: true, formaPago: 'Transferencia',
     liquidacionSueldo: true, fuero: 'No', ...causal,

@@ -12,7 +12,7 @@ const demandaValida = () => ({
   estadoCivil: 'Soltera',
   domicilioParticular: 'Calle Uno 123',
   nombreRazonSocial: 'Empresa Demo',
-  rutRazonSocial: '76123456-7',
+  rutRazonSocial: '76123456-0',
   domicilioRazonSocial: 'Calle Dos 456',
   naturalezaContrato: 'Indefinido',
   funciones: 'Administracion',

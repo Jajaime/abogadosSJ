@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { demandaIdentityUpdateSchema } from '@/types/demanda.schema';
 import { exigirCsrf } from '@/lib/security/csrf';
 import { abogadoPatrocinanteIdSchema } from '@/lib/abogados/asignacion';
 import {
@@ -132,6 +133,12 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
       return NextResponse.json({ error: 'El cuerpo de la solicitud debe ser un objeto JSON.' }, { status: 400 });
     }
+    const identity = demandaIdentityUpdateSchema.safeParse(data);
+    if (!identity.success) {
+      return NextResponse.json({
+        error: identity.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; '),
+      }, { status: 400 });
+    }
     const tieneCampoIncumplimiento = Object.prototype.hasOwnProperty.call(data, 'incumplimientoGrave');
     let antecedentes: ReturnType<typeof incumplimientoGravePayloadSchema.parse> | null | undefined;
     if (tieneCampoIncumplimiento) {
@@ -181,7 +188,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     setIfString('nombres', data.nombres);
     setIfString('apPaterno', data.apPaterno);
     setIfString('apMaterno', data.apMaterno);
-    setIfString('run', data.run);
+    setIfString('run', identity.data.run);
     setIfString('nacionalidad', data.nacionalidad);
     setIfString('estadoCivil', data.estadoCivil);
     setIfDate('fechaNacimiento', data.fechaNacimiento);
@@ -190,13 +197,13 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
 
     // Demandado principal
     setIfString('nombreRazonSocial', data.nombreRazonSocial);
-    setIfString('rutRazonSocial', data.rutRazonSocial);
+    setIfString('rutRazonSocial', identity.data.rutRazonSocial);
     setIfString('domicilioRazonSocial', data.domicilioRazonSocial);
     if (data.representanteLegal !== undefined) {
       updateData.representanteLegal = data.representanteLegal ? strFrom(data.representanteLegal) : null;
     }
     if (data.runRepresentanteLegal !== undefined) {
-      updateData.runRepresentanteLegal = data.runRepresentanteLegal ? strFrom(data.runRepresentanteLegal) : null;
+      updateData.runRepresentanteLegal = identity.data.runRepresentanteLegal ?? null;
     }
 
     // Relación laboral
@@ -283,17 +290,17 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
       }
 
       // reemplazo de demandadoSolidario si viene
-      if (Array.isArray(data.demandadoSols)) {
+      if (identity.data.demandadoSols !== undefined) {
         await tx.demandadoSolidario.deleteMany({ where: { demandaId: id } });
-        if (data.demandadoSols.length > 0) {
+        if (identity.data.demandadoSols.length > 0) {
           await tx.demandadoSolidario.createMany({
-            data: data.demandadoSols.map((d: any) => ({
+            data: identity.data.demandadoSols.map((d) => ({
               demandaId: id,
-              nombreRazonSocial: strFrom(d?.nombreRazonSocial),
-              rut: strFrom(d?.rut),
-              domicilio: strFrom(d?.domicilio),
-              representanteLegal: strFrom(d?.representanteLegal),
-              runRepresentanteLegal: strFrom(d?.runRepresentanteLegal),
+              nombreRazonSocial: d.nombreRazonSocial,
+              rut: d.rut,
+              domicilio: d.domicilio,
+              representanteLegal: d.representanteLegal,
+              runRepresentanteLegal: d.runRepresentanteLegal,
             })),
             skipDuplicates: true,
           });

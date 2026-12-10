@@ -122,6 +122,13 @@ export const getRutValidationError = (
 export const validateRut = (input: string): boolean =>
     getRutValidationError(input) === null;
 
+/** Regla provisional compartida para identificadores extranjeros. */
+export const isForeignDocument = (input: string): boolean => {
+    const value = input.trim();
+    return /^[A-Za-z0-9][A-Za-z0-9-]{2,29}$/.test(value) &&
+        /[A-JL-Za-jl-z]/.test(value);
+};
+
 /**
  * Normaliza un RUT cuando tiene una estructura reconocible.
  * Conserva entradas inválidas o documentos extranjeros

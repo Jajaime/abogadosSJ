@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import {
     getRutValidationError,
+    isForeignDocument,
     normalizeRut
 } from '@/utils/rut';
 
@@ -19,19 +20,6 @@ interface ValidationResult {
     error: string | null;
     hint: string | null;
 }
-
-/**
- * Identifica documentos extranjeros alfanuméricos.
- *
- * Regla provisional: no interpretar un RUT numérico
- * inválido como pasaporte o cédula extranjera.
- */
-const isForeignDocument = (input: string): boolean => {
-    return (
-        /^[A-Za-z0-9][A-Za-z0-9-]{2,29}$/.test(input) &&
-        /[A-JL-Za-jl-z]/.test(input)
-    );
-};
 
 const evaluateDocument = (
     raw: string,
