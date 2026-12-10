@@ -101,7 +101,7 @@ test('creación: identificadores, solidarios y RadioButton', async ({ page }) =>
 
   const si = page.locator('#regAsistencia');
   const no = page.locator('#regAsistencia2');
-  await page.locator('label[for="regAsistencia"]').click();
+  await page.locator('label[for="regAsistencia"]').filter({ hasText: /^Sí$/ }).click();
   await expect(si).toBeChecked();
   await expect(si).toHaveCSS('opacity', '0');
   const box = page.locator('.p-radiobutton').filter({ has: si }).locator('.p-radiobutton-box');
