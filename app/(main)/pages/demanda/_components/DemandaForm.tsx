@@ -26,7 +26,7 @@ import IncumplimientoGraveFields, { fichaGraveVacia, hidratarFichaGrave, type Fi
 
 import type { DemandaDTO, DemandadoSolDTO } from '@/types/demanda';
 import GestionarMesesAnos from '@/components/GestionarMesesAnos';
-import { normalizeRut } from '@/utils/rut';
+import { normalizeRut, validateRut } from '@/utils/rut';
 
 type DropdownItem = { name: string; code: string };
 type AbogadoOpcion = {
@@ -60,9 +60,10 @@ const DemandaForm: React.FC = () => {
     mode: 'document',
     required: true
   }); // para formData.run
-  const rutDemSol = useRut(); // para demandadoSol.rut
-  const rutRepLegal = useRut(); // para demandadoSol.runRepresentanteLegal
-  const rutEmpresa = useRut(); // 👉 empresa principal
+  const rutDemSol = useRut({ mode: 'rut', required: true });
+  const rutRepLegal = useRut({ mode: 'rut', required: true });
+  const rutEmpresa = useRut({ mode: 'rut', required: true });
+  const rutRepLegalPrincipal = useRut({ mode: 'rut', required: false });
 
   const toast = useRef<Toast>(null);
   const message = useRef<Messages>(null);
@@ -424,6 +425,7 @@ const DemandaForm: React.FC = () => {
         // Inicializa el hook del RUT cliente con lo traído
         rutCliente.setValue(data.run || '');
         rutEmpresa.setValue(data.rutRazonSocial || '');
+        rutRepLegalPrincipal.setValue(data.runRepresentanteLegal || '');
         setFormData({
           ...datosFormulario,
           fechaNacimiento: data.fechaNacimiento || '',
@@ -450,6 +452,10 @@ const DemandaForm: React.FC = () => {
   useEffect(() => {
     setFormData((prev) => ({ ...prev, rutRazonSocial: rutEmpresa.value }));
   }, [rutEmpresa.value]);
+
+  useEffect(() => {
+    setFormData((prev) => ({ ...prev, runRepresentanteLegal: rutRepLegalPrincipal.value }));
+  }, [rutRepLegalPrincipal.value]);
 
   // 4) Al abrir/cargar el diálogo de demandado solidario, sincroniza hooks de RUT
   useEffect(() => {
@@ -604,6 +610,11 @@ const DemandaForm: React.FC = () => {
     setDemandadoSols([]);
     setDropdownItemPrestacionesAdeudada([]);
     rutCliente.reset();
+    rutEmpresa.reset();
+    rutRepLegalPrincipal.reset();
+    rutDemSol.reset();
+    rutRepLegal.reset();
+    setSubmitted(false);
   };
 
   // ===================== Submit (crear/editar) =====================
@@ -611,6 +622,8 @@ const DemandaForm: React.FC = () => {
     e.preventDefault();
     setSubmitted(true);
     const documentoClienteValido = rutCliente.validate();
+    const empresaValida = rutEmpresa.validate();
+    const representantePrincipalValido = rutRepLegalPrincipal.validate();
 
     // --- VALIDACIÓN CONDICIONAL (se mantiene igual)
     const missing: string[] = [];
@@ -639,8 +652,14 @@ const DemandaForm: React.FC = () => {
     req(formData.domicilioParticular, 'Domicilio particular');
 
     req(formData.nombreRazonSocial, 'Razón social (empleador)');
-    req(formData.rutRazonSocial, 'RUT empresa');
+    if (!empresaValida) missing.push('RUT empresa inválido o vacío');
+    if (!representantePrincipalValido) missing.push('RUT representante legal principal inválido');
     req(formData.domicilioRazonSocial, 'Domicilio empleador');
+
+    demandadoSols.forEach((item, index) => {
+      if (!validateRut(item.rut || '')) missing.push(`RUT demandado solidario ${index + 1} inválido o vacío`);
+      if (!validateRut(item.runRepresentanteLegal || '')) missing.push(`RUT representante legal solidario ${index + 1} inválido o vacío`);
+    });
 
     req(formData.fechaInicioRelacionLaboral, 'Fecha inicio relación');
     req(formData.naturalezaContrato, 'Naturaleza del contrato');
@@ -723,7 +742,8 @@ const DemandaForm: React.FC = () => {
     const payload: DemandaDTO = {
       ...formData,
       run: normalizeRut(rutCliente.value.trim()),
-      rutRazonSocial: rutEmpresa.value,
+      rutRazonSocial: normalizeRut(rutEmpresa.value.trim()),
+      runRepresentanteLegal: normalizeRut(rutRepLegalPrincipal.value.trim()),
       // fechas a ISO si hay valor Date
       fechaNacimiento:
         formData.fechaNacimiento instanceof Date ? (formData.fechaNacimiento as any as Date).toISOString() : formData.fechaNacimiento || '',
@@ -732,7 +752,11 @@ const DemandaForm: React.FC = () => {
       fechaTerminoRelaLaboral:
         formData.fechaTerminoRelaLaboral instanceof Date ? (formData.fechaTerminoRelaLaboral as any as Date).toISOString() : formData.fechaTerminoRelaLaboral || '',
 
-      demandadoSols,
+      demandadoSols: demandadoSols.map((item) => ({
+        ...item,
+        rut: normalizeRut(item.rut.trim()),
+        runRepresentanteLegal: normalizeRut(item.runRepresentanteLegal.trim()),
+      })),
       // radios → boolean
       registroAsistencia: stringToBoolean(radioValueRegAsistencia),
       liquidacionSueldo: stringToBoolean(radioValueLiquidacionSueldo),
@@ -844,12 +868,15 @@ const DemandaForm: React.FC = () => {
 
   const saveDemandadoSol = () => {
     setSubmitted(true);
+    const solidarioValido = rutDemSol.validate();
+    const representanteValido = rutRepLegal.validate();
+    if (!solidarioValido || !representanteValido) return;
 
     // usa los valores del hook al momento de guardar
     const obj: DemandadoSolDTO = {
       ...demandadoSol,
-      rut: rutDemSol.value || '',
-      runRepresentanteLegal: rutRepLegal.value || '',
+      rut: normalizeRut(rutDemSol.value.trim()),
+      runRepresentanteLegal: normalizeRut(rutRepLegal.value.trim()),
     };
 
     if (obj.nombreRazonSocial?.trim() && obj.rut?.trim() && obj.domicilio?.trim()) {
@@ -1044,9 +1071,8 @@ const DemandaForm: React.FC = () => {
 
                       <div className="field col-12 md:col-4">
                           <label htmlFor="rutRazonSocial">RUT Empresa</label>
-                          <InputText id="rutRazonSocial" value={rutEmpresa.value} onChange={(e) => rutEmpresa.onChange(e.target.value)} placeholder="Ingrese RUT de la empresa" className={classNames({ 'p-invalid': !!rutEmpresa.error })} />
+                          <InputText id="rutRazonSocial" value={rutEmpresa.value} onChange={(e) => rutEmpresa.onChange(e.target.value)} onBlur={() => rutEmpresa.validate()} placeholder="Ingrese RUT de la empresa" className={classNames({ 'p-invalid': !!rutEmpresa.error })} />
                           {rutEmpresa.error && <small className="p-error">{rutEmpresa.error}</small>}
-                          {!rutEmpresa.error && rutEmpresa.hint && <small className="p-helper">{rutEmpresa.hint}</small>}
                       </div>
 
                       <div className="field col-12 md:col-4">
@@ -1063,10 +1089,13 @@ const DemandaForm: React.FC = () => {
                           <label htmlFor="runRepresentanteLegal">RUT Representante Legal</label>
                           <InputText
                               id="runRepresentanteLegal"
-                              value={formData.runRepresentanteLegal}
-                              onChange={(e) => handleChange({ target: { name: 'runRepresentanteLegal', value: e.target.value } })}
+                              value={rutRepLegalPrincipal.value}
+                              onChange={(e) => rutRepLegalPrincipal.onChange(e.target.value)}
+                              onBlur={() => rutRepLegalPrincipal.validate()}
                               placeholder="Ingrese RUT del representante legal"
+                              className={classNames({ 'p-invalid': !!rutRepLegalPrincipal.error })}
                           />
+                          {rutRepLegalPrincipal.error && <small className="p-error">{rutRepLegalPrincipal.error}</small>}
                       </div>
                   </div>
               </div>
@@ -1146,6 +1175,7 @@ const DemandaForm: React.FC = () => {
                               id="rutDemandadoSol"
                               value={rutDemSol.value}
                               onChange={(e) => rutDemSol.onChange(e.target.value)}
+                              onBlur={() => rutDemSol.validate()}
                               required
                               placeholder="Ingrese Rut de la Razón Social"
                               className={classNames({ 'p-invalid': (submitted && !rutDemSol.value) || !!rutDemSol.error })}
@@ -1182,6 +1212,7 @@ const DemandaForm: React.FC = () => {
                               id="runRepresentanteLegalDemandadoSol"
                               value={rutRepLegal.value}
                               onChange={(e) => rutRepLegal.onChange(e.target.value)}
+                              onBlur={() => rutRepLegal.validate()}
                               required
                               placeholder="Ingrese Rut del representante legal"
                               className={classNames({ 'p-invalid': (submitted && !rutRepLegal.value) || !!rutRepLegal.error })}
