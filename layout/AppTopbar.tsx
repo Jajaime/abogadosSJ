@@ -1,4 +1,4 @@
- 
+
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -7,6 +7,7 @@ import React, { forwardRef, useContext, useImperativeHandle, useRef } from 'reac
 import { apiFetch } from '@/utils/apiClient';
 import type { AppTopbarRef } from '@/types';
 import { LayoutContext } from './context/layoutcontext';
+import { BRANDING } from '@/lib/config/branding';
 
 const AppTopbar = forwardRef<AppTopbarRef>((props, ref) => {
     const router = useRouter();
@@ -39,10 +40,10 @@ const AppTopbar = forwardRef<AppTopbarRef>((props, ref) => {
             <Link href="/" className="layout-topbar-logo justify-center">
                 <div className="text-white leading-tight">
                     <div className="text font-bold" style={{ fontSize: '1.15rem', fontWeight: 'bold', justifySelf: 'center' }}>
-                        SALAS & JERIA
+                        {BRANDING.commercialName.toUpperCase()}
                     </div>
                     <div className="text tracking-wide" style={{ fontSize: '1.4rem', fontWeight: 'bold' }}>
-                        ABOGADOS LABORALES
+                        {BRANDING.subtitle.toUpperCase()}
                     </div>
                 </div>
             </Link>

@@ -12,6 +12,7 @@ import { classNames } from 'primereact/utils';
 import { Messages } from 'primereact/messages';
 import { loginCodeToMessage } from '@/lib/auth-messages';
 import NextImage from 'next/image';
+import { BRANDING } from '@/lib/config/branding';
 
 const LoginPage = () => {
   const [email, setEmail] = useState('');
@@ -157,7 +158,7 @@ const LoginPage = () => {
               >
                 <NextImage
                   src="/layout/images/abogados/logo_200x200.png"
-                  alt="Ss&Cía"
+                  alt={BRANDING.commercialName}
                   width={56}
                   height={56}
                   priority
@@ -167,7 +168,7 @@ const LoginPage = () => {
             </div>
 
             <div className="text-center mb-5">
-              <div className="text-0 text-3xl font-medium mb-3">Bienvenidos a Ss&Cía</div>
+              <div className="text-0 text-3xl font-medium mb-3">Bienvenidos a {BRANDING.commercialName}</div>
               <span className="text-0 font-medium">Inicia sesión para continuar</span>
             </div>
 

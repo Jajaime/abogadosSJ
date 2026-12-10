@@ -7,6 +7,7 @@ import { MenuProvider } from './context/menucontext';
 import type { AppMenuItem } from '@/types';
 import { can } from '@/lib/authz';
 import { useSession } from '@/hooks/useSession';
+import { BRANDING } from '@/lib/config/branding';
 
 const AppMenu = () => {
   const { layoutConfig } = useContext(LayoutContext);
@@ -17,14 +18,14 @@ const AppMenu = () => {
       label: 'Inicio',
       items: [
         {
-          label: 'Dashboard',
+          label: BRANDING.navigation.home,
           icon: 'pi pi-fw pi-home',
           to: '/'
         }
       ]
     },
     {
-      label: 'Proceso 1',
+      label: BRANDING.navigation.demandsModule,
       items: [
         {
           label: 'Ingresar Demanda',

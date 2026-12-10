@@ -382,7 +382,7 @@ describe('POST /api/demandas: validación estricta de materias', () => {
     estadoCivil: 'Soltera',
     domicilioParticular: 'Domicilio ficticio QA',
     nombreRazonSocial: 'Empresa Demo QA',
-    rutRazonSocial: '76123456-7',
+    rutRazonSocial: '76123456-0',
     domicilioRazonSocial: 'Domicilio empresa QA',
     naturalezaContrato: 'Indefinido',
     funciones: 'Administracion',

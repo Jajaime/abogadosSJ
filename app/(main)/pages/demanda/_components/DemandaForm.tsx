@@ -26,6 +26,7 @@ import IncumplimientoGraveFields, { fichaGraveVacia, hidratarFichaGrave, type Fi
 
 import type { DemandaDTO, DemandadoSolDTO } from '@/types/demanda';
 import GestionarMesesAnos from '@/components/GestionarMesesAnos';
+import { normalizeRut, validateRut } from '@/utils/rut';
 
 type DropdownItem = { name: string; code: string };
 type AbogadoOpcion = {
@@ -55,10 +56,14 @@ const DemandaForm: React.FC = () => {
   const demandaId = params?.id;
   const isEdit = Boolean(demandaId);
 
-  const rutCliente = useRut(); // para formData.run
-  const rutDemSol = useRut(); // para demandadoSol.rut
-  const rutRepLegal = useRut(); // para demandadoSol.runRepresentanteLegal
-  const rutEmpresa = useRut(); // 👉 empresa principal
+  const rutCliente = useRut({
+    mode: 'document',
+    required: true
+  }); // para formData.run
+  const rutDemSol = useRut({ mode: 'rut', required: true });
+  const rutRepLegal = useRut({ mode: 'rut', required: true });
+  const rutEmpresa = useRut({ mode: 'rut', required: true });
+  const rutRepLegalPrincipal = useRut({ mode: 'rut', required: false });
 
   const toast = useRef<Toast>(null);
   const message = useRef<Messages>(null);
@@ -420,6 +425,7 @@ const DemandaForm: React.FC = () => {
         // Inicializa el hook del RUT cliente con lo traído
         rutCliente.setValue(data.run || '');
         rutEmpresa.setValue(data.rutRazonSocial || '');
+        rutRepLegalPrincipal.setValue(data.runRepresentanteLegal || '');
         setFormData({
           ...datosFormulario,
           fechaNacimiento: data.fechaNacimiento || '',
@@ -446,6 +452,10 @@ const DemandaForm: React.FC = () => {
   useEffect(() => {
     setFormData((prev) => ({ ...prev, rutRazonSocial: rutEmpresa.value }));
   }, [rutEmpresa.value]);
+
+  useEffect(() => {
+    setFormData((prev) => ({ ...prev, runRepresentanteLegal: rutRepLegalPrincipal.value }));
+  }, [rutRepLegalPrincipal.value]);
 
   // 4) Al abrir/cargar el diálogo de demandado solidario, sincroniza hooks de RUT
   useEffect(() => {
@@ -599,12 +609,21 @@ const DemandaForm: React.FC = () => {
     setRadioValueFiniquito(null);
     setDemandadoSols([]);
     setDropdownItemPrestacionesAdeudada([]);
+    rutCliente.reset();
+    rutEmpresa.reset();
+    rutRepLegalPrincipal.reset();
+    rutDemSol.reset();
+    rutRepLegal.reset();
+    setSubmitted(false);
   };
 
   // ===================== Submit (crear/editar) =====================
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
+    const documentoClienteValido = rutCliente.validate();
+    const empresaValida = rutEmpresa.validate();
+    const representantePrincipalValido = rutRepLegalPrincipal.validate();
 
     // --- VALIDACIÓN CONDICIONAL (se mantiene igual)
     const missing: string[] = [];
@@ -623,7 +642,9 @@ const DemandaForm: React.FC = () => {
     req(formData.nombres, 'Nombres');
     req(formData.apPaterno, 'Apellido paterno');
     req(formData.apMaterno, 'Apellido materno');
-    req(formData.run, 'RUT/Documento');
+    if (!documentoClienteValido) {
+        missing.push('RUT/Documento del demandante inválido o vacío');
+    }
     req(formData.fechaNacimiento, 'Fecha de nacimiento');
     req(formData.nacionalidad, 'Nacionalidad');
     req(formData.correoElectronico, 'Correo electrónico');
@@ -631,8 +652,14 @@ const DemandaForm: React.FC = () => {
     req(formData.domicilioParticular, 'Domicilio particular');
 
     req(formData.nombreRazonSocial, 'Razón social (empleador)');
-    req(formData.rutRazonSocial, 'RUT empresa');
+    if (!empresaValida) missing.push('RUT empresa inválido o vacío');
+    if (!representantePrincipalValido) missing.push('RUT representante legal principal inválido');
     req(formData.domicilioRazonSocial, 'Domicilio empleador');
+
+    demandadoSols.forEach((item, index) => {
+      if (!validateRut(item.rut || '')) missing.push(`RUT demandado solidario ${index + 1} inválido o vacío`);
+      if (!validateRut(item.runRepresentanteLegal || '')) missing.push(`RUT representante legal solidario ${index + 1} inválido o vacío`);
+    });
 
     req(formData.fechaInicioRelacionLaboral, 'Fecha inicio relación');
     req(formData.naturalezaContrato, 'Naturaleza del contrato');
@@ -714,8 +741,9 @@ const DemandaForm: React.FC = () => {
 
     const payload: DemandaDTO = {
       ...formData,
-      run: rutCliente.value,
-      rutRazonSocial: rutEmpresa.value,
+      run: normalizeRut(rutCliente.value.trim()),
+      rutRazonSocial: normalizeRut(rutEmpresa.value.trim()),
+      runRepresentanteLegal: normalizeRut(rutRepLegalPrincipal.value.trim()),
       // fechas a ISO si hay valor Date
       fechaNacimiento:
         formData.fechaNacimiento instanceof Date ? (formData.fechaNacimiento as any as Date).toISOString() : formData.fechaNacimiento || '',
@@ -724,7 +752,11 @@ const DemandaForm: React.FC = () => {
       fechaTerminoRelaLaboral:
         formData.fechaTerminoRelaLaboral instanceof Date ? (formData.fechaTerminoRelaLaboral as any as Date).toISOString() : formData.fechaTerminoRelaLaboral || '',
 
-      demandadoSols,
+      demandadoSols: demandadoSols.map((item) => ({
+        ...item,
+        rut: normalizeRut(item.rut.trim()),
+        runRepresentanteLegal: normalizeRut(item.runRepresentanteLegal.trim()),
+      })),
       // radios → boolean
       registroAsistencia: stringToBoolean(radioValueRegAsistencia),
       liquidacionSueldo: stringToBoolean(radioValueLiquidacionSueldo),
@@ -836,12 +868,15 @@ const DemandaForm: React.FC = () => {
 
   const saveDemandadoSol = () => {
     setSubmitted(true);
+    const solidarioValido = rutDemSol.validate();
+    const representanteValido = rutRepLegal.validate();
+    if (!solidarioValido || !representanteValido) return;
 
     // usa los valores del hook al momento de guardar
     const obj: DemandadoSolDTO = {
       ...demandadoSol,
-      rut: rutDemSol.value || '',
-      runRepresentanteLegal: rutRepLegal.value || '',
+      rut: normalizeRut(rutDemSol.value.trim()),
+      runRepresentanteLegal: normalizeRut(rutRepLegal.value.trim()),
     };
 
     if (obj.nombreRazonSocial?.trim() && obj.rut?.trim() && obj.domicilio?.trim()) {
@@ -895,651 +930,634 @@ const DemandaForm: React.FC = () => {
 
   // ===================== Render =====================
   return (
-    <div className="grid">
-      <Toast ref={toast} />
+      <div className="grid">
+          <Toast ref={toast} />
 
-      <div className="col-12">
-        <div className="card">
-          <h5>{isEdit ? 'EDITAR DEMANDA' : 'DATOS CLIENTE (NUEVA DEMANDA)'}</h5>
-          <form onSubmit={handleSubmit} className="p-fluid formgrid grid">
-            <div className="field col-12 md:col-6">
-              <label htmlFor="abogadoPatrocinanteId">Abogado patrocinante</label>
-              <Dropdown
-                id="abogadoPatrocinanteId"
-                value={formData.abogadoPatrocinanteId ?? null}
-                onChange={(e) => setField('abogadoPatrocinanteId', e.value ?? null)}
-                options={opcionesAbogados}
-                optionLabel="nombre"
-                optionValue="id"
-                optionDisabled="disabled"
-                placeholder="Seleccione un abogado activo"
-                filter
-                showClear
-                disabled={Boolean(errorAbogados)}
-              />
-              <small className={errorAbogados ? 'p-error' : 'text-color-secondary'}>
-                {errorAbogados || 'La asignación es opcional mientras se prepara la integración con Word.'}
-              </small>
-            </div>
-            <div className="p-fluid formgrid grid">
-              <div className="field col-12 md:col-4">
-                <label htmlFor="nombres">Nombres</label>
-                <InputText
-                  id="nombres"
-                  value={formData.nombres}
-                  onChange={(e) => handleChange({ target: { name: 'nombres', value: e.target.value } })}
-                  className={classNames({ 'p-invalid': submitted && !formData.nombres })}
-                  required
-                  placeholder="Ingrese los nombres"
-                />
-                {submitted && !formData.nombres && <small className="p-invalid">Nombres es requerido.</small>}
-              </div>
-
-              <div className="field col-12 md:col-4">
-                <label htmlFor="apPaterno">Apellido Paterno</label>
-                <InputText
-                  id="apPaterno"
-                  value={formData.apPaterno}
-                  onChange={(e) => handleChange({ target: { name: 'apPaterno', value: e.target.value } })}
-                  placeholder="Ingrese apellido paterno"
-                  className={classNames({ 'p-invalid': missingFields.includes('Apellido paterno') })}
-                />
-                {missingFields.includes('Apellido paterno') && <small className="p-invalid">Apellido Paterno es requerido.</small>}
-              </div>
-
-              <div className="field col-12 md:col-4">
-                <label htmlFor="apMaterno">Apellido Materno</label>
-                <InputText
-                  id="apMaterno"
-                  value={formData.apMaterno}
-                  onChange={(e) => handleChange({ target: { name: 'apMaterno', value: e.target.value } })}
-                  placeholder="Ingrese apellido materno" />
-              </div>
-
-              <div className="field col-12 md:col-4">
-                <label htmlFor="run">Rut/Pasaporte/Cédula</label>
-                <InputText id="run" value={rutCliente.value} onChange={(e) => rutCliente.onChange(e.target.value)} placeholder="Ingrese Rut/Pasaporte/Cédula" className={classNames({ 'p-invalid': !!rutCliente.error })} />
-                {rutCliente.error && <small className="p-error">{rutCliente.error}</small>}
-                {!rutCliente.error && rutCliente.hint && <small className="p-helper">{rutCliente.hint}</small>}
-              </div>
-
-              <div className="field col-12 md:col-4">
-                <label htmlFor="domicilioParticular">Domicilio</label>
-                <InputText id="domicilioParticular" value={formData.domicilioParticular} onChange={(e) => handleChange({ target: { name: 'domicilioParticular', value: e.target.value } })} placeholder="Domicilio" />
-              </div>
-
-              <div className="field col-12 md:col-4">
-                <label htmlFor="nacionalidad">Nacionalidad</label>
-                <Dropdown
-                  id="nacionalidad"
-                  value={formData.nacionalidad}
-                  onChange={(e) => handleChange({ target: { name: 'nacionalidad', value: e.value } })}
-                  options={dropdownItemsNacionalidades}
-                  optionLabel="name"
-                  optionValue="name"
-                  placeholder="Seleccione Nacionalidad"
-                  filter
-                />
-              </div>
-
-              <div className="field col-12 md:col-4">
-                <label htmlFor="estadoCivil">Estado Civil</label>
-                <Dropdown
-                  id="estadoCivil"
-                  value={formData.estadoCivil}
-                  onChange={(e) => handleChange({ target: { name: 'estadoCivil', value: e.value } })}
-                  options={dropdownItemsEstadoCivil}
-                  optionLabel="name"
-                  optionValue="name"
-                  placeholder="Seleccione Estado Civil"
-                />
-              </div>
-
-              <div className="field col-12 md:col-4">
-                <label htmlFor="nacimiento">Fecha de Nacimiento</label>
-                <Calendar
-                  id="nacimiento"
-                  showIcon
-                  showButtonBar
-                  value={formData.fechaNacimiento ? new Date(formData.fechaNacimiento) : null}
-                  dateFormat="dd/mm/yy"
-                  onChange={(e) => handleChange({ target: { name: 'fechaNacimiento', value: e.value ?? null } })}
-                  placeholder="dd/mm/yyyy"
-                  locale="es"
-                />
-              </div>
-
-              <div className="field col-12 md:col-4">
-                <label htmlFor="email">Correo Electrónico</label>
-                <InputText id="email" value={formData.correoElectronico} onChange={(e) => handleChange({ target: { name: 'correoElectronico', value: e.target.value } })} placeholder="ejemplo@direccion.cl" />
-              </div>
-            </div>
-          </form>
-        </div>
-      </div>
-
-      {/* DEMANDADO PRINCIPAL */}
-      <div className="col-12">
-        <div className="card">
-          <h5>DATOS DEMANDADO PRINCIPAL</h5>
-          <div className="p-fluid formgrid grid">
-            <div className="field col-12 md:col-4">
-              <label htmlFor="nombreRazonSocial">Nombre Razón Social de Empresa</label>
-              <InputText
-                id="nombreRazonSocial"
-                value={formData.nombreRazonSocial}
-                onChange={(e) => handleChange({ target: { name: 'nombreRazonSocial', value: e.target.value } })}
-                placeholder="Ingrese el Nombre Razón Social de Empresa"
-              />
-            </div>
-
-            <div className="field col-12 md:col-4">
-              <label htmlFor="rutRazonSocial">RUT Empresa</label>
-              <InputText id="rutRazonSocial" value={rutEmpresa.value} onChange={(e) => rutEmpresa.onChange(e.target.value)} placeholder="Ingrese RUT de la empresa" className={classNames({ 'p-invalid': !!rutEmpresa.error })} />
-              {rutEmpresa.error && <small className="p-error">{rutEmpresa.error}</small>}
-              {!rutEmpresa.error && rutEmpresa.hint && <small className="p-helper">{rutEmpresa.hint}</small>}
-            </div>
-
-            <div className="field col-12 md:col-4">
-              <label htmlFor="domicilioRazonSocial">Domicilio</label>
-              <InputText id="domicilioRazonSocial" value={formData.domicilioRazonSocial} onChange={(e) => handleChange({ target: { name: 'domicilioRazonSocial', value: e.target.value } })} placeholder="Ingrese domicilio" />
-            </div>
-
-            <div className="field col-12 md:col-4">
-              <label htmlFor="representanteLegal">Representante Legal</label>
-              <InputText
-                id="representanteLegal"
-                value={formData.representanteLegal}
-                onChange={(e) => handleChange({ target: { name: 'representanteLegal', value: e.target.value } })}
-                placeholder="Ingrese representante legal"
-              />
-            </div>
-
-            <div className="field col-12 md:col-4">
-              <label htmlFor="runRepresentanteLegal">RUT Representante Legal</label>
-              <InputText
-                id="runRepresentanteLegal"
-                value={formData.runRepresentanteLegal}
-                onChange={(e) => handleChange({ target: { name: 'runRepresentanteLegal', value: e.target.value } })}
-                placeholder="Ingrese RUT del representante legal"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* DEMANDADOS SOLIDARIOS */}
-      <div className="col-12">
-        <div className="card">
-          <h5>DEMANDADO SOLIDARIO</h5>
-
-          <Toolbar start={toolbarLeftTemplate}></Toolbar>
-
-          <DataTable
-            ref={dtDemandadoSol}
-            value={demandadoSols}
-            selection={selectedDemandadoSols as any}
-            onSelectionChange={(e) => setSelectedDemandadoSols(e.value as DemandadoSolDTO[])}
-            dataKey="id"
-            rows={10}
-            rowsPerPageOptions={[5, 10, 25]}
-            className="datatable-responsive"
-            paginatorTemplate="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink CurrentPageReport RowsPerPageDropdown"
-            currentPageReportTemplate="Mostrando {first} del {last} de {totalRecords} registros"
-            globalFilter={globalFilter}
-            emptyMessage="No se encontraron Registros."
-            responsiveLayout="scroll"
-            filterLocale="es"
-            paginator
-            onRowDoubleClick={(e) => {
-              const row = e.data as DemandadoSolDTO;
-              setDemandadoSol(row);
-              setSubmitted(false);
-              setDemandadoSolDialog(true);
-            }}
-          >
-            <Column selectionMode="multiple" headerStyle={{ width: '4rem' }}></Column>
-            <Column header="Razón Social" body={nombreBodyTemplate} headerStyle={{ minWidth: '15rem' }}></Column>
-            <Column header="RUT" body={rutBodyTemplate} headerStyle={{ minWidth: '10rem' }}></Column>
-            <Column header="Domicilio" body={domicilioBodyTemplate} headerStyle={{ minWidth: '15rem' }}></Column>
-            <Column header="Representante Legal" body={representanteLegalBodyTemplate} headerStyle={{ minWidth: '15rem' }}></Column>
-            <Column header="Rut Representante Legal" body={rutRepresentanteLegalBodyTemplate} headerStyle={{ minWidth: '15rem' }}></Column>
-          </DataTable>
-
-          <Dialog
-            visible={demandadoSolDialog}
-            style={{ width: '500px' }}
-            header="Demandado Solidario"
-            modal
-            className="p-fluid"
-            onHide={hideDialog}
-            headerClassName="text-white"
-            headerStyle={{ background: '#024F97' }}
-            footer={
-              <>
-                <Button label="Cancelar" severity="danger" icon="pi pi-times" onClick={hideDialog} />
-                <Button label="Guardar" severity="success" icon="pi pi-check" onClick={saveDemandadoSol} />
-              </>
-            }
-          >
-            <Divider />
-            <div className="field">
-              <label htmlFor="nombreDemandadoSol">Nombre Razón Social</label>
-              <InputText
-                id="nombreDemandadoSol"
-                value={demandadoSol.nombreRazonSocial}
-                onChange={(e) => setDemandadoSol((p) => ({ ...p, nombreRazonSocial: e.target.value }))}
-                required
-                placeholder="Ingrese nombre de la Razón Social"
-                autoFocus
-                className={classNames({ 'p-invalid': submitted && !demandadoSol.nombreRazonSocial })}
-              />
-              {submitted && !demandadoSol.nombreRazonSocial && <small className="p-invalid">Nombre es requerido.</small>}
-            </div>
-            <div className="field">
-              <label htmlFor="rutDemandadoSol">RUT</label>
-              <InputText
-                id="rutDemandadoSol"
-                value={rutDemSol.value}
-                onChange={(e) => rutDemSol.onChange(e.target.value)}
-                required
-                placeholder="Ingrese Rut de la Razón Social"
-                className={classNames({ 'p-invalid': (submitted && !rutDemSol.value) || !!rutDemSol.error })}
-              />
-              {rutDemSol.error && <small className="p-error">{rutDemSol.error}</small>}
-            </div>
-            <div className="field">
-              <label htmlFor="domicilioDemandadoSol">Domicilio</label>
-              <InputText
-                id="domicilioDemandadoSol"
-                value={demandadoSol.domicilio}
-                onChange={(e) => setDemandadoSol((p) => ({ ...p, domicilio: e.target.value }))}
-                required
-                placeholder="Ingrese domicilio de la Razón Social"
-                className={classNames({ 'p-invalid': submitted && !demandadoSol.domicilio })}
-              />
-              {submitted && !demandadoSol.domicilio && <small className="p-invalid">Domicilio es requerido.</small>}
-            </div>
-            <div className="field">
-              <label htmlFor="representanteLegalDemandadoSol">Representante Legal</label>
-              <InputText
-                id="representanteLegalDemandadoSol"
-                value={demandadoSol.representanteLegal}
-                onChange={(e) => setDemandadoSol((p) => ({ ...p, representanteLegal: e.target.value }))}
-                required
-                placeholder="Ingrese nombre del representante legal"
-                className={classNames({ 'p-invalid': submitted && !demandadoSol.representanteLegal })}
-              />
-              {submitted && !demandadoSol.representanteLegal && <small className="p-invalid">Representante Legal es requerido.</small>}
-            </div>
-            <div className="field">
-              <label htmlFor="runRepresentanteLegalDemandadoSol">Rut Representante Legal</label>
-              <InputText
-                id="runRepresentanteLegalDemandadoSol"
-                value={rutRepLegal.value}
-                onChange={(e) => rutRepLegal.onChange(e.target.value)}
-                required
-                placeholder="Ingrese Rut del representante legal"
-                className={classNames({ 'p-invalid': (submitted && !rutRepLegal.value) || !!rutRepLegal.error })}
-              />
-              {rutRepLegal.error && <small className="p-error">{rutRepLegal.error}</small>}
-            </div>
-            <Divider />
-          </Dialog>
-          <Dialog
-            visible={deleteDialog}
-            style={{ width: '420px' }}
-            header="Confirmar eliminación"
-            modal
-            onHide={() => setDeleteDialog(false)}
-            footer={
-              <>
-                <Button label="Cancelar" icon="pi pi-times" text onClick={() => setDeleteDialog(false)} />
-                <Button label="Eliminar" icon="pi pi-trash" severity="danger" text onClick={deleteSelectedDemandadoSols} />
-              </>
-            }
-          >
-            <p>¿Seguro que deseas eliminar el/los Demandado(s) Solidario(s) seleccionado(s)?</p>
-          </Dialog>
-        </div>
-      </div>
-
-      {/* RELACIÓN LABORAL */}
-      <div className="col-12">
-        <div className="card">
-          <h5>RELACIÓN LABORAL</h5>
-          <div className="p-fluid formgrid grid">
-            <div className="field col-12 md:col-4">
-              <label htmlFor="fechaInicioRelacionLaboral">Fecha Inicio Relación Laboral</label>
-              <Calendar
-                id="fechaInicioRelacionLaboral"
-                showIcon
-                showButtonBar
-                value={formData.fechaInicioRelacionLaboral ? new Date(formData.fechaInicioRelacionLaboral) : null}
-                dateFormat="dd/mm/yy"
-                onChange={(e) => handleChange({ target: { name: 'fechaInicioRelacionLaboral', value: e.value ?? null } })}
-                placeholder="dd/mm/yyyy"
-                locale="es"
-              />
-            </div>
-
-            <div className="field col-12 md:col-4">
-              <label htmlFor="naturalezaContrato">Naturaleza del Contrato</label>
-              <Dropdown
-                id="naturalezaContrato"
-                value={formData.naturalezaContrato}
-                onChange={(e) => handleChange({ target: { name: 'naturalezaContrato', value: e.value } })}
-                options={dropdownItemsNatuContratos}
-                optionLabel="name"
-                optionValue="name"
-                placeholder="Seleccione"
-              />
-            </div>
-
-            <div className="field col-12 md:col-4">
-              <label htmlFor="lugar">Lugar</label>
-              <InputText id="lugar" value={formData.lugar} onChange={(e) => handleChange({ target: { name: 'lugar', value: e.target.value } })} placeholder="Domicilio dónde trabajó" />
-            </div>
-
-            <div className="field col-12 md:col-12">
-              <label htmlFor="funciones">Funciones</label>
-              <InputTextarea id="funciones" value={formData.funciones} onChange={(e) => handleChange({ target: { name: 'funciones', value: e.target.value } })} placeholder="Ingrese sus funciones" rows={5} cols={30} />
-            </div>
-
-            <div className="field col-12 md:col-3">
-              <label htmlFor="jornada">Jornada</label>
-              <Dropdown
-                id="jornada"
-                value={formData.jornada}
-                onChange={(e) => handleChange({ target: { name: 'jornada', value: e.value } })}
-                options={dropdownItemsJornadaLabs}
-                optionLabel="name"
-                optionValue="name"
-                placeholder="Seleccione"
-              />
-            </div>
-
-            {formData.jornada === 'otra especificar' && (
-              <div className="field col-12 md:col-3">
-                <label htmlFor="otraJornada">Especificar:</label>
-                <InputText id="otraJornada" value={formData.otraJornada ?? ''} onChange={(e) => handleChange({ target: { name: 'otraJornada', value: e.target.value || null } })} placeholder="Especificar otra jornada" />
-              </div>
-            )}
-
-            <div className="field col-12 md:col-3">
-              <label htmlFor="regAsistencia">Registro de Asistencia</label>
-              <div className="field-radiobutton">
-                <RadioButton inputId="regAsistencia" name="regAsistencia" value="Sí" checked={radioValueRegAsistencia === 'Sí'} onChange={(e) => setRadioValueRegAsistencia(e.value)} />
-                <label htmlFor="regAsistencia">Sí</label>
-              </div>
-              <div className="field-radiobutton">
-                <RadioButton inputId="regAsistencia2" name="regAsistencia" value="No" checked={radioValueRegAsistencia === 'No'} onChange={(e) => setRadioValueRegAsistencia(e.value)} />
-                <label htmlFor="regAsistencia2">No</label>
-              </div>
-            </div>
-
-            <div className="field col-12 md:col-3">
-              <label htmlFor="remuneracion">Remuneración</label>
-              <InputNumber id="remuneracion" mode="decimal" placeholder="especificar monto" value={formData.remuneracion} onValueChange={(e) => handleChange({ target: { name: 'remuneracion', value: e.value ?? null } })} />
-            </div>
-
-            <div className="field col-12 md:col-3">
-              <label htmlFor="formaPago">Forma de Pago</label>
-              <Dropdown
-                id="formaPago"
-                value={formData.formaPago}
-                onChange={(e) => handleChange({ target: { name: 'formaPago', value: e.value } })}
-                options={dropdownItemsFormaPagos}
-                optionLabel="name"
-                optionValue="name"
-                placeholder="Seleccione"
-              />
-            </div>
-
-            <div className="field col-12 md:col-4">
-              <label htmlFor="liquidacionSueldo">Liquidaciones de Sueldo</label>
-              <div className="field-radiobutton">
-                <RadioButton inputId="liquidacionSueldo" name="liquidacionSueldo" value="Sí" checked={radioValueLiquidacionSueldo === 'Sí'} onChange={(e) => setRadioValueLiquidacionSueldo(e.value)} />
-                <label htmlFor="liquidacionSueldo">Sí</label>
-              </div>
-              <div className="field-radiobutton">
-                <RadioButton inputId="liquidacionSueldo2" name="liquidacionSueldo" value="No" checked={radioValueLiquidacionSueldo === 'No'} onChange={(e) => setRadioValueLiquidacionSueldo(e.value)} />
-                <label htmlFor="liquidacionSueldo2">No</label>
-              </div>
-            </div>
-            <div className="field col-12 md:col-4">
-              <label htmlFor="vacaciones">Vacaciones</label>
-              <InputNumber
-                id="vacaciones"
-                value={formData.vacaciones}
-                onValueChange={(e) => handleChange({ target: { name: 'vacaciones', value: e.value ?? null } })}
-                showButtons
-                tooltip="Meses sin tener vacaciones"
-                tooltipOptions={{ position: 'bottom' }}
-              />
-            </div>
-
-            <div className="field col-12 md:col-4">
-              <label htmlFor="fuero">Fuero</label>
-              <Dropdown id="fuero" value={formData.fuero} onChange={(e) => handleChange({ target: { name: 'fuero', value: e.value } })} options={dropdownItemsFueros} optionLabel="name" optionValue="name" placeholder="Seleccione" />
-            </div>
-
-            {/* ====== NUEVOS SELECTORES DE MESES/AÑO ====== */}
-            <div className="field col-4">
-              <label className="mb-2 block">Cotizaciones de Salud (meses impagos)</label>
-              <GestionarMesesAnos
-                title="Cotizaciones de Salud"
-                value={formData.cotizacionSalud}
-                onChange={(v) => setField('cotizacionSalud', v)}
-                triggerLabel="Gestionar años"
-              />
-            </div>
-
-            <div className="field col-4">
-              <label className="mb-2 block">Cotizaciones AFP (meses impagos)</label>
-              <GestionarMesesAnos
-                title="Cotizaciones AFP"
-                value={formData.cotizacionAfp}
-                onChange={(v) => setField('cotizacionAfp', v)}
-                triggerLabel="Gestionar años"
-              />
-            </div>
-
-            <div className="field col-4">
-              <label className="mb-2 block">Cotizaciones AFC (meses impagos)</label>
-              <GestionarMesesAnos
-                title="Cotizaciones AFC"
-                value={formData.cotizacionAfc}
-                onChange={(v) => setField('cotizacionAfc', v)}
-                triggerLabel="Gestionar años"
-              />
-            </div>
-            {/* ====== /NUEVOS SELECTORES ====== */}
-
-            
-          </div>
-        </div>
-      </div>
-
-      {/* TÉRMINO RELACIÓN LABORAL */}
-      <div className="col-12">
-        <div className="card">
-          <h5>TÉRMINO RELACIÓN LABORAL</h5>
-          <div className="p-fluid formgrid grid">
-            <div className="field col-12 md:col-4">
-              <label htmlFor="fechaTerminoRelaLaboral">Fecha Término Relación Laboral</label>
-              <Calendar
-                id="fechaTerminoRelaLaboral"
-                showIcon
-                showButtonBar
-                value={formData.fechaTerminoRelaLaboral ? new Date(formData.fechaTerminoRelaLaboral) : null}
-                dateFormat="dd/mm/yy"
-                onChange={(e) => handleChange({ target: { name: 'fechaTerminoRelaLaboral', value: e.value ?? null } })}
-                placeholder="dd/mm/yyyy"
-                locale="es"
-              />
-            </div>
-
-            <div className="field col-12 md:col-4">
-              <label htmlFor="motivoTermino">Motivo Término</label>
-              <Dropdown
-                id="motivoTermino"
-                value={formData.motivoTermino}
-                onChange={(e) => handleChange({ target: { name: 'motivoTermino', value: e.value } })}
-                options={dropdownItemsMotivoTerminos}
-                optionLabel="name"
-                optionValue="name"
-                placeholder="Seleccione"
-              />
-            </div>
-
-            {formData.motivoTermino === 'Despido' && (
-              <div className="field col-12 md:col-4">
-                <label htmlFor="tipoDespido">Tipo Despido</label>
-                <Dropdown
-                  id="tipoDespido"
-                  value={formData.tipoDespido}
-                  onChange={(e) => handleChange({ target: { name: 'tipoDespido', value: e.value } })}
-                  options={dropdownItemsTipoDespidos}
-                  optionLabel="name"
-                  optionValue="name"
-                  placeholder="Seleccione"
-                />
-              </div>
-            )}
-
-            {formData.tipoDespido === 'Disciplinario' && (
-              <div className="field col-12 md:col-4">
-                <label htmlFor="despidoDisciplinario">Despido Disciplinario</label>
-                <Dropdown
-                  id="despidoDisciplinario"
-                  value={formData.despidoDisciplinario}
-                  onChange={(e) => handleChange({ target: { name: 'despidoDisciplinario', value: e.value } })}
-                  options={dropdownItemsDespidoDisciplinarios}
-                  optionLabel="name"
-                  optionValue="name"
-                  placeholder="Seleccione"
-                />
-              </div>
-            )}
-
-            {esCasoIncumplimientoGrave(formData) && (
-              <div className="col-12">
-                <IncumplimientoGraveFields
-                  value={incumplimientoGrave}
-                  onChange={(campo, valor) =>
-                    setIncumplimientoGrave((prev) => ({
-                      ...prev,
-                      [campo]: valor
-                    }))
-                  }
-                />
-              </div>
-            )}
-
-            {formData.tipoDespido === 'Disciplinario' && formData.despidoDisciplinario === 'Otros Especificar' && (
-              <div className="field col-12 md:col-4">
-                <label htmlFor="otroDespidoDisciplinario">Especificar:</label>
-                <InputText
-                  id="otroDespidoDisciplinario"
-                  value={formData.otroDespidoDisciplinario ?? ''}
-                  onChange={(e) => handleChange({ target: { name: 'otroDespidoDisciplinario', value: e.target.value || null } })}
-                  placeholder="Especificar otra motivo"
-                />
-              </div>
-            )}
-
-            {formData.tipoDespido === 'Necesidades de la Empresa' && (
-              <div className="field col-12 md:col-4">
-                <label htmlFor="anosServicios">Se pagaron años de Servicios</label>
-                <div className="field-radiobutton">
-                  <RadioButton inputId="anosServicios" name="anosServicios" value="Sí" checked={radioValueAnosServicio === 'Sí'} onChange={(e) => setRadioValueAnosServicio(e.value)} />
-                  <label htmlFor="anosServicios">Sí</label>
-                </div>
-                <div className="field-radiobutton">
-                  <RadioButton inputId="anosServicios2" name="anosServicios" value="No" checked={radioValueAnosServicio === 'No'} onChange={(e) => setRadioValueAnosServicio(e.value)} />
-                  <label htmlFor="anosServicios2">No</label>
-                </div>
-                <label htmlFor="mesAviso">Se pagó mes de aviso</label>
-                <div className="field-radiobutton">
-                  <RadioButton inputId="mesAviso" name="mesAviso" value="Sí" checked={radioValueMesAviso === 'Sí'} onChange={(e) => setRadioValueMesAviso(e.value)} />
-                  <label htmlFor="mesAviso">Sí</label>
-                </div>
-                <div className="field-radiobutton">
-                  <RadioButton inputId="mesAviso2" name="mesAviso" value="No" checked={radioValueMesAviso === 'No'} onChange={(e) => setRadioValueMesAviso(e.value)} />
-                  <label htmlFor="mesAviso2">No</label>
-                </div>
-              </div>
-            )}
-
-            <div className="field col-12 md:col-4">
-              <label htmlFor="finiquito">Finiquito/Entrega Reserva</label>
-              <div className="field-radiobutton">
-                <RadioButton inputId="finiquito" name="finiquito" value="Sí" checked={radioValueFiniquito === 'Sí'} onChange={(e) => setRadioValueFiniquito(e.value)} />
-                <label htmlFor="finiquito">Sí</label>
-              </div>
-              <div className="field-radiobutton">
-                <RadioButton inputId="finiquito2" name="finiquito" value="No" checked={radioValueFiniquito === 'No'} onChange={(e) => setRadioValueFiniquito(e.value)} />
-                <label htmlFor="finiquito2">No</label>
-              </div>
-            </div>
-
-            <div className="field col-12 md:col-4">
-              <label htmlFor="prestacionesAdeudadas">Prestaciones Adeudadas</label>
-              <MultiSelect
-                id="prestacionesAdeudadas"
-                value={dropdownItemPrestacionesAdeudada}
-                onChange={(e) => setDropdownItemPrestacionesAdeudada(e.value)}
-                options={dropdownItemsPrestacionesAdeudadas}
-                optionLabel="name"
-                placeholder="Seleccione"
-                maxSelectedLabels={3}
-                className="w-full md:w-20rem"
-                selectedItemsLabel='{0} elementos seleccionados'
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-      <Button
-        icon="pi pi-save"
-        label={isEdit ? 'Actualizar Demanda' : 'Registrar Demanda'}
-        className="p-button-rounded p-button-success"
-        style={{
-          position: 'fixed',
-          bottom: '20px',
-          right: '20px',
-          zIndex: 9999,
-          fontSize: '1.3rem',
-        }}
-        onClick={handleSubmit as any}
-      />
-      {isEdit && (
-        <>
-          {/* === MATERIAS (selección y botones generados) === */}
           <div className="col-12">
-            <div className="card">
-              <h5>Materias</h5>
+              <div className="card">
+                  <h5>{isEdit ? 'EDITAR DEMANDA' : 'DATOS CLIENTE (NUEVA DEMANDA)'}</h5>
+                  <form onSubmit={handleSubmit} className="p-fluid formgrid grid">
+                      <div className="field col-12 md:col-6">
+                          <label htmlFor="abogadoPatrocinanteId">Abogado patrocinante</label>
+                          <Dropdown
+                              id="abogadoPatrocinanteId"
+                              value={formData.abogadoPatrocinanteId ?? null}
+                              onChange={(e) => setField('abogadoPatrocinanteId', e.value ?? null)}
+                              options={opcionesAbogados}
+                              optionLabel="nombre"
+                              optionValue="id"
+                              optionDisabled="disabled"
+                              placeholder="Seleccione un abogado activo"
+                              filter
+                              showClear
+                              disabled={Boolean(errorAbogados)}
+                          />
+                          <small className={errorAbogados ? 'p-error' : 'text-color-secondary'}>{errorAbogados || 'La asignación es opcional mientras se prepara la integración con Word.'}</small>
+                      </div>
+                      <div className="p-fluid formgrid grid">
+                          <div className="field col-12 md:col-4">
+                              <label htmlFor="nombres">Nombres</label>
+                              <InputText
+                                  id="nombres"
+                                  value={formData.nombres}
+                                  onChange={(e) => handleChange({ target: { name: 'nombres', value: e.target.value } })}
+                                  className={classNames({ 'p-invalid': submitted && !formData.nombres })}
+                                  required
+                                  placeholder="Ingrese los nombres"
+                              />
+                              {submitted && !formData.nombres && <small className="p-invalid">Nombres es requerido.</small>}
+                          </div>
 
-              {/* Mensajes de error */}
-              <Messages ref={message} />
+                          <div className="field col-12 md:col-4">
+                              <label htmlFor="apPaterno">Apellido Paterno</label>
+                              <InputText
+                                  id="apPaterno"
+                                  value={formData.apPaterno}
+                                  onChange={(e) => handleChange({ target: { name: 'apPaterno', value: e.target.value } })}
+                                  placeholder="Ingrese apellido paterno"
+                                  className={classNames({ 'p-invalid': missingFields.includes('Apellido paterno') })}
+                              />
+                              {missingFields.includes('Apellido paterno') && <small className="p-invalid">Apellido Paterno es requerido.</small>}
+                          </div>
 
-              <div className="p-fluid formgrid grid">
-                <div className="field col-12 md:col-6">
-                  <Dropdown id="materia" value={null} options={dropdownItemsMateria} optionLabel="name" placeholder="Seleccione una materia" onChange={(e) => handleAddButton(e.value)} />
-                </div>
+                          <div className="field col-12 md:col-4">
+                              <label htmlFor="apMaterno">Apellido Materno</label>
+                              <InputText id="apMaterno" value={formData.apMaterno} onChange={(e) => handleChange({ target: { name: 'apMaterno', value: e.target.value } })} placeholder="Ingrese apellido materno" />
+                          </div>
+
+                          <div className="field col-12 md:col-4">
+                              <label htmlFor="run">Rut/Pasaporte/Cédula</label>
+
+                              <InputText
+                                  id="run"
+                                  value={rutCliente.value}
+                                  onChange={(e) => rutCliente.onChange(e.target.value)}
+                                  onBlur={() => rutCliente.validate()}
+                                  placeholder="Ingrese Rut/Pasaporte/Cédula"
+                                  className={classNames({
+                                      'p-invalid': !!rutCliente.error
+                                  })}
+                              />
+
+                              {rutCliente.error && <small className="p-error">{rutCliente.error}</small>}
+
+                              {!rutCliente.error && rutCliente.hint && <small className="p-helper">{rutCliente.hint}</small>}
+                          </div>
+
+                          <div className="field col-12 md:col-4">
+                              <label htmlFor="domicilioParticular">Domicilio</label>
+                              <InputText id="domicilioParticular" value={formData.domicilioParticular} onChange={(e) => handleChange({ target: { name: 'domicilioParticular', value: e.target.value } })} placeholder="Domicilio" />
+                          </div>
+
+                          <div className="field col-12 md:col-4">
+                              <label htmlFor="nacionalidad">Nacionalidad</label>
+                              <Dropdown
+                                  id="nacionalidad"
+                                  value={formData.nacionalidad}
+                                  onChange={(e) => handleChange({ target: { name: 'nacionalidad', value: e.value } })}
+                                  options={dropdownItemsNacionalidades}
+                                  optionLabel="name"
+                                  optionValue="name"
+                                  placeholder="Seleccione Nacionalidad"
+                                  filter
+                              />
+                          </div>
+
+                          <div className="field col-12 md:col-4">
+                              <label htmlFor="estadoCivil">Estado Civil</label>
+                              <Dropdown
+                                  id="estadoCivil"
+                                  value={formData.estadoCivil}
+                                  onChange={(e) => handleChange({ target: { name: 'estadoCivil', value: e.value } })}
+                                  options={dropdownItemsEstadoCivil}
+                                  optionLabel="name"
+                                  optionValue="name"
+                                  placeholder="Seleccione Estado Civil"
+                              />
+                          </div>
+
+                          <div className="field col-12 md:col-4">
+                              <label htmlFor="nacimiento">Fecha de Nacimiento</label>
+                              <Calendar
+                                  id="nacimiento"
+                                  showIcon
+                                  showButtonBar
+                                  value={formData.fechaNacimiento ? new Date(formData.fechaNacimiento) : null}
+                                  dateFormat="dd/mm/yy"
+                                  onChange={(e) => handleChange({ target: { name: 'fechaNacimiento', value: e.value ?? null } })}
+                                  placeholder="dd/mm/yyyy"
+                                  locale="es"
+                              />
+                          </div>
+
+                          <div className="field col-12 md:col-4">
+                              <label htmlFor="email">Correo Electrónico</label>
+                              <InputText id="email" value={formData.correoElectronico} onChange={(e) => handleChange({ target: { name: 'correoElectronico', value: e.target.value } })} placeholder="ejemplo@direccion.cl" />
+                          </div>
+                      </div>
+                  </form>
               </div>
-
-              <div className="mt-3 flex flex-wrap gap-2">
-                {generatedButtons.map((item) => (
-                  <Button key={item.code} label={item.name} icon="pi pi-times" className="p-button-outlined p-button-sm" onClick={() => handleRemoveButton(item.code)} />
-                ))}
-              </div>
-            </div>
           </div>
-        </>
-      )}
-    </div>
+
+          {/* DEMANDADO PRINCIPAL */}
+          <div className="col-12">
+              <div className="card">
+                  <h5>DATOS DEMANDADO PRINCIPAL</h5>
+                  <div className="p-fluid formgrid grid">
+                      <div className="field col-12 md:col-4">
+                          <label htmlFor="nombreRazonSocial">Nombre Razón Social de Empresa</label>
+                          <InputText id="nombreRazonSocial" value={formData.nombreRazonSocial} onChange={(e) => handleChange({ target: { name: 'nombreRazonSocial', value: e.target.value } })} placeholder="Ingrese el Nombre Razón Social de Empresa" />
+                      </div>
+
+                      <div className="field col-12 md:col-4">
+                          <label htmlFor="rutRazonSocial">RUT Empresa</label>
+                          <InputText id="rutRazonSocial" value={rutEmpresa.value} onChange={(e) => rutEmpresa.onChange(e.target.value)} onBlur={() => rutEmpresa.validate()} placeholder="Ingrese RUT de la empresa" className={classNames({ 'p-invalid': !!rutEmpresa.error })} />
+                          {rutEmpresa.error && <small className="p-error">{rutEmpresa.error}</small>}
+                      </div>
+
+                      <div className="field col-12 md:col-4">
+                          <label htmlFor="domicilioRazonSocial">Domicilio</label>
+                          <InputText id="domicilioRazonSocial" value={formData.domicilioRazonSocial} onChange={(e) => handleChange({ target: { name: 'domicilioRazonSocial', value: e.target.value } })} placeholder="Ingrese domicilio" />
+                      </div>
+
+                      <div className="field col-12 md:col-4">
+                          <label htmlFor="representanteLegal">Representante Legal</label>
+                          <InputText id="representanteLegal" value={formData.representanteLegal} onChange={(e) => handleChange({ target: { name: 'representanteLegal', value: e.target.value } })} placeholder="Ingrese representante legal" />
+                      </div>
+
+                      <div className="field col-12 md:col-4">
+                          <label htmlFor="runRepresentanteLegal">RUT Representante Legal</label>
+                          <InputText
+                              id="runRepresentanteLegal"
+                              value={rutRepLegalPrincipal.value}
+                              onChange={(e) => rutRepLegalPrincipal.onChange(e.target.value)}
+                              onBlur={() => rutRepLegalPrincipal.validate()}
+                              placeholder="Ingrese RUT del representante legal"
+                              className={classNames({ 'p-invalid': !!rutRepLegalPrincipal.error })}
+                          />
+                          {rutRepLegalPrincipal.error && <small className="p-error">{rutRepLegalPrincipal.error}</small>}
+                      </div>
+                  </div>
+              </div>
+          </div>
+
+          {/* DEMANDADOS SOLIDARIOS */}
+          <div className="col-12">
+              <div className="card">
+                  <h5>DEMANDADO SOLIDARIO</h5>
+
+                  <Toolbar start={toolbarLeftTemplate}></Toolbar>
+
+                  <DataTable
+                      ref={dtDemandadoSol}
+                      value={demandadoSols}
+                      selection={selectedDemandadoSols as any}
+                      onSelectionChange={(e) => setSelectedDemandadoSols(e.value as DemandadoSolDTO[])}
+                      dataKey="id"
+                      rows={10}
+                      rowsPerPageOptions={[5, 10, 25]}
+                      className="datatable-responsive"
+                      paginatorTemplate="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink CurrentPageReport RowsPerPageDropdown"
+                      currentPageReportTemplate="Mostrando {first} del {last} de {totalRecords} registros"
+                      globalFilter={globalFilter}
+                      emptyMessage="No se encontraron Registros."
+                      responsiveLayout="scroll"
+                      filterLocale="es"
+                      paginator
+                      onRowDoubleClick={(e) => {
+                          const row = e.data as DemandadoSolDTO;
+                          setDemandadoSol(row);
+                          setSubmitted(false);
+                          setDemandadoSolDialog(true);
+                      }}
+                  >
+                      <Column selectionMode="multiple" headerStyle={{ width: '4rem' }}></Column>
+                      <Column header="Razón Social" body={nombreBodyTemplate} headerStyle={{ minWidth: '15rem' }}></Column>
+                      <Column header="RUT" body={rutBodyTemplate} headerStyle={{ minWidth: '10rem' }}></Column>
+                      <Column header="Domicilio" body={domicilioBodyTemplate} headerStyle={{ minWidth: '15rem' }}></Column>
+                      <Column header="Representante Legal" body={representanteLegalBodyTemplate} headerStyle={{ minWidth: '15rem' }}></Column>
+                      <Column header="Rut Representante Legal" body={rutRepresentanteLegalBodyTemplate} headerStyle={{ minWidth: '15rem' }}></Column>
+                  </DataTable>
+
+                  <Dialog
+                      visible={demandadoSolDialog}
+                      style={{ width: '500px' }}
+                      header="Demandado Solidario"
+                      modal
+                      className="p-fluid"
+                      onHide={hideDialog}
+                      headerClassName="text-white"
+                      headerStyle={{ background: '#024F97' }}
+                      footer={
+                          <>
+                              <Button label="Cancelar" severity="danger" icon="pi pi-times" onClick={hideDialog} />
+                              <Button label="Guardar" severity="success" icon="pi pi-check" onClick={saveDemandadoSol} />
+                          </>
+                      }
+                  >
+                      <Divider />
+                      <div className="field">
+                          <label htmlFor="nombreDemandadoSol">Nombre Razón Social</label>
+                          <InputText
+                              id="nombreDemandadoSol"
+                              value={demandadoSol.nombreRazonSocial}
+                              onChange={(e) => setDemandadoSol((p) => ({ ...p, nombreRazonSocial: e.target.value }))}
+                              required
+                              placeholder="Ingrese nombre de la Razón Social"
+                              autoFocus
+                              className={classNames({ 'p-invalid': submitted && !demandadoSol.nombreRazonSocial })}
+                          />
+                          {submitted && !demandadoSol.nombreRazonSocial && <small className="p-invalid">Nombre es requerido.</small>}
+                      </div>
+                      <div className="field">
+                          <label htmlFor="rutDemandadoSol">RUT</label>
+                          <InputText
+                              id="rutDemandadoSol"
+                              value={rutDemSol.value}
+                              onChange={(e) => rutDemSol.onChange(e.target.value)}
+                              onBlur={() => rutDemSol.validate()}
+                              required
+                              placeholder="Ingrese Rut de la Razón Social"
+                              className={classNames({ 'p-invalid': (submitted && !rutDemSol.value) || !!rutDemSol.error })}
+                          />
+                          {rutDemSol.error && <small className="p-error">{rutDemSol.error}</small>}
+                      </div>
+                      <div className="field">
+                          <label htmlFor="domicilioDemandadoSol">Domicilio</label>
+                          <InputText
+                              id="domicilioDemandadoSol"
+                              value={demandadoSol.domicilio}
+                              onChange={(e) => setDemandadoSol((p) => ({ ...p, domicilio: e.target.value }))}
+                              required
+                              placeholder="Ingrese domicilio de la Razón Social"
+                              className={classNames({ 'p-invalid': submitted && !demandadoSol.domicilio })}
+                          />
+                          {submitted && !demandadoSol.domicilio && <small className="p-invalid">Domicilio es requerido.</small>}
+                      </div>
+                      <div className="field">
+                          <label htmlFor="representanteLegalDemandadoSol">Representante Legal</label>
+                          <InputText
+                              id="representanteLegalDemandadoSol"
+                              value={demandadoSol.representanteLegal}
+                              onChange={(e) => setDemandadoSol((p) => ({ ...p, representanteLegal: e.target.value }))}
+                              required
+                              placeholder="Ingrese nombre del representante legal"
+                              className={classNames({ 'p-invalid': submitted && !demandadoSol.representanteLegal })}
+                          />
+                          {submitted && !demandadoSol.representanteLegal && <small className="p-invalid">Representante Legal es requerido.</small>}
+                      </div>
+                      <div className="field">
+                          <label htmlFor="runRepresentanteLegalDemandadoSol">Rut Representante Legal</label>
+                          <InputText
+                              id="runRepresentanteLegalDemandadoSol"
+                              value={rutRepLegal.value}
+                              onChange={(e) => rutRepLegal.onChange(e.target.value)}
+                              onBlur={() => rutRepLegal.validate()}
+                              required
+                              placeholder="Ingrese Rut del representante legal"
+                              className={classNames({ 'p-invalid': (submitted && !rutRepLegal.value) || !!rutRepLegal.error })}
+                          />
+                          {rutRepLegal.error && <small className="p-error">{rutRepLegal.error}</small>}
+                      </div>
+                      <Divider />
+                  </Dialog>
+                  <Dialog
+                      visible={deleteDialog}
+                      style={{ width: '420px' }}
+                      header="Confirmar eliminación"
+                      modal
+                      onHide={() => setDeleteDialog(false)}
+                      footer={
+                          <>
+                              <Button label="Cancelar" icon="pi pi-times" text onClick={() => setDeleteDialog(false)} />
+                              <Button label="Eliminar" icon="pi pi-trash" severity="danger" text onClick={deleteSelectedDemandadoSols} />
+                          </>
+                      }
+                  >
+                      <p>¿Seguro que deseas eliminar el/los Demandado(s) Solidario(s) seleccionado(s)?</p>
+                  </Dialog>
+              </div>
+          </div>
+
+          {/* RELACIÓN LABORAL */}
+          <div className="col-12">
+              <div className="card">
+                  <h5>RELACIÓN LABORAL</h5>
+                  <div className="p-fluid formgrid grid">
+                      <div className="field col-12 md:col-4">
+                          <label htmlFor="fechaInicioRelacionLaboral">Fecha Inicio Relación Laboral</label>
+                          <Calendar
+                              id="fechaInicioRelacionLaboral"
+                              showIcon
+                              showButtonBar
+                              value={formData.fechaInicioRelacionLaboral ? new Date(formData.fechaInicioRelacionLaboral) : null}
+                              dateFormat="dd/mm/yy"
+                              onChange={(e) => handleChange({ target: { name: 'fechaInicioRelacionLaboral', value: e.value ?? null } })}
+                              placeholder="dd/mm/yyyy"
+                              locale="es"
+                          />
+                      </div>
+
+                      <div className="field col-12 md:col-4">
+                          <label htmlFor="naturalezaContrato">Naturaleza del Contrato</label>
+                          <Dropdown
+                              id="naturalezaContrato"
+                              value={formData.naturalezaContrato}
+                              onChange={(e) => handleChange({ target: { name: 'naturalezaContrato', value: e.value } })}
+                              options={dropdownItemsNatuContratos}
+                              optionLabel="name"
+                              optionValue="name"
+                              placeholder="Seleccione"
+                          />
+                      </div>
+
+                      <div className="field col-12 md:col-4">
+                          <label htmlFor="lugar">Lugar</label>
+                          <InputText id="lugar" value={formData.lugar} onChange={(e) => handleChange({ target: { name: 'lugar', value: e.target.value } })} placeholder="Domicilio dónde trabajó" />
+                      </div>
+
+                      <div className="field col-12 md:col-12">
+                          <label htmlFor="funciones">Funciones</label>
+                          <InputTextarea id="funciones" value={formData.funciones} onChange={(e) => handleChange({ target: { name: 'funciones', value: e.target.value } })} placeholder="Ingrese sus funciones" rows={5} cols={30} />
+                      </div>
+
+                      <div className="field col-12 md:col-3">
+                          <label htmlFor="jornada">Jornada</label>
+                          <Dropdown
+                              id="jornada"
+                              value={formData.jornada}
+                              onChange={(e) => handleChange({ target: { name: 'jornada', value: e.value } })}
+                              options={dropdownItemsJornadaLabs}
+                              optionLabel="name"
+                              optionValue="name"
+                              placeholder="Seleccione"
+                          />
+                      </div>
+
+                      {formData.jornada === 'otra especificar' && (
+                          <div className="field col-12 md:col-3">
+                              <label htmlFor="otraJornada">Especificar:</label>
+                              <InputText id="otraJornada" value={formData.otraJornada ?? ''} onChange={(e) => handleChange({ target: { name: 'otraJornada', value: e.target.value || null } })} placeholder="Especificar otra jornada" />
+                          </div>
+                      )}
+
+                      <div className="field col-12 md:col-3">
+                          <label htmlFor="regAsistencia">Registro de Asistencia</label>
+                          <div className="field-radiobutton">
+                              <RadioButton inputId="regAsistencia" name="regAsistencia" value="Sí" checked={radioValueRegAsistencia === 'Sí'} onChange={(e) => setRadioValueRegAsistencia(e.value)} />
+                              <label htmlFor="regAsistencia">Sí</label>
+                          </div>
+                          <div className="field-radiobutton">
+                              <RadioButton inputId="regAsistencia2" name="regAsistencia" value="No" checked={radioValueRegAsistencia === 'No'} onChange={(e) => setRadioValueRegAsistencia(e.value)} />
+                              <label htmlFor="regAsistencia2">No</label>
+                          </div>
+                      </div>
+
+                      <div className="field col-12 md:col-3">
+                          <label htmlFor="remuneracion">Remuneración</label>
+                          <InputNumber id="remuneracion" mode="decimal" placeholder="especificar monto" value={formData.remuneracion} onValueChange={(e) => handleChange({ target: { name: 'remuneracion', value: e.value ?? null } })} />
+                      </div>
+
+                      <div className="field col-12 md:col-3">
+                          <label htmlFor="formaPago">Forma de Pago</label>
+                          <Dropdown
+                              id="formaPago"
+                              value={formData.formaPago}
+                              onChange={(e) => handleChange({ target: { name: 'formaPago', value: e.value } })}
+                              options={dropdownItemsFormaPagos}
+                              optionLabel="name"
+                              optionValue="name"
+                              placeholder="Seleccione"
+                          />
+                      </div>
+
+                      <div className="field col-12 md:col-4">
+                          <label htmlFor="liquidacionSueldo">Liquidaciones de Sueldo</label>
+                          <div className="field-radiobutton">
+                              <RadioButton inputId="liquidacionSueldo" name="liquidacionSueldo" value="Sí" checked={radioValueLiquidacionSueldo === 'Sí'} onChange={(e) => setRadioValueLiquidacionSueldo(e.value)} />
+                              <label htmlFor="liquidacionSueldo">Sí</label>
+                          </div>
+                          <div className="field-radiobutton">
+                              <RadioButton inputId="liquidacionSueldo2" name="liquidacionSueldo" value="No" checked={radioValueLiquidacionSueldo === 'No'} onChange={(e) => setRadioValueLiquidacionSueldo(e.value)} />
+                              <label htmlFor="liquidacionSueldo2">No</label>
+                          </div>
+                      </div>
+                      <div className="field col-12 md:col-4">
+                          <label htmlFor="vacaciones">Vacaciones</label>
+                          <InputNumber
+                              id="vacaciones"
+                              value={formData.vacaciones}
+                              onValueChange={(e) => handleChange({ target: { name: 'vacaciones', value: e.value ?? null } })}
+                              showButtons
+                              tooltip="Meses sin tener vacaciones"
+                              tooltipOptions={{ position: 'bottom' }}
+                          />
+                      </div>
+
+                      <div className="field col-12 md:col-4">
+                          <label htmlFor="fuero">Fuero</label>
+                          <Dropdown id="fuero" value={formData.fuero} onChange={(e) => handleChange({ target: { name: 'fuero', value: e.value } })} options={dropdownItemsFueros} optionLabel="name" optionValue="name" placeholder="Seleccione" />
+                      </div>
+
+                      {/* ====== NUEVOS SELECTORES DE MESES/AÑO ====== */}
+                      <div className="field col-4">
+                          <label className="mb-2 block">Cotizaciones de Salud (meses impagos)</label>
+                          <GestionarMesesAnos title="Cotizaciones de Salud" value={formData.cotizacionSalud} onChange={(v) => setField('cotizacionSalud', v)} triggerLabel="Gestionar años" />
+                      </div>
+
+                      <div className="field col-4">
+                          <label className="mb-2 block">Cotizaciones AFP (meses impagos)</label>
+                          <GestionarMesesAnos title="Cotizaciones AFP" value={formData.cotizacionAfp} onChange={(v) => setField('cotizacionAfp', v)} triggerLabel="Gestionar años" />
+                      </div>
+
+                      <div className="field col-4">
+                          <label className="mb-2 block">Cotizaciones AFC (meses impagos)</label>
+                          <GestionarMesesAnos title="Cotizaciones AFC" value={formData.cotizacionAfc} onChange={(v) => setField('cotizacionAfc', v)} triggerLabel="Gestionar años" />
+                      </div>
+                      {/* ====== /NUEVOS SELECTORES ====== */}
+                  </div>
+              </div>
+          </div>
+
+          {/* TÉRMINO RELACIÓN LABORAL */}
+          <div className="col-12">
+              <div className="card">
+                  <h5>TÉRMINO RELACIÓN LABORAL</h5>
+                  <div className="p-fluid formgrid grid">
+                      <div className="field col-12 md:col-4">
+                          <label htmlFor="fechaTerminoRelaLaboral">Fecha Término Relación Laboral</label>
+                          <Calendar
+                              id="fechaTerminoRelaLaboral"
+                              showIcon
+                              showButtonBar
+                              value={formData.fechaTerminoRelaLaboral ? new Date(formData.fechaTerminoRelaLaboral) : null}
+                              dateFormat="dd/mm/yy"
+                              onChange={(e) => handleChange({ target: { name: 'fechaTerminoRelaLaboral', value: e.value ?? null } })}
+                              placeholder="dd/mm/yyyy"
+                              locale="es"
+                          />
+                      </div>
+
+                      <div className="field col-12 md:col-4">
+                          <label htmlFor="motivoTermino">Motivo Término</label>
+                          <Dropdown
+                              id="motivoTermino"
+                              value={formData.motivoTermino}
+                              onChange={(e) => handleChange({ target: { name: 'motivoTermino', value: e.value } })}
+                              options={dropdownItemsMotivoTerminos}
+                              optionLabel="name"
+                              optionValue="name"
+                              placeholder="Seleccione"
+                          />
+                      </div>
+
+                      {formData.motivoTermino === 'Despido' && (
+                          <div className="field col-12 md:col-4">
+                              <label htmlFor="tipoDespido">Tipo Despido</label>
+                              <Dropdown
+                                  id="tipoDespido"
+                                  value={formData.tipoDespido}
+                                  onChange={(e) => handleChange({ target: { name: 'tipoDespido', value: e.value } })}
+                                  options={dropdownItemsTipoDespidos}
+                                  optionLabel="name"
+                                  optionValue="name"
+                                  placeholder="Seleccione"
+                              />
+                          </div>
+                      )}
+
+                      {formData.tipoDespido === 'Disciplinario' && (
+                          <div className="field col-12 md:col-4">
+                              <label htmlFor="despidoDisciplinario">Despido Disciplinario</label>
+                              <Dropdown
+                                  id="despidoDisciplinario"
+                                  value={formData.despidoDisciplinario}
+                                  onChange={(e) => handleChange({ target: { name: 'despidoDisciplinario', value: e.value } })}
+                                  options={dropdownItemsDespidoDisciplinarios}
+                                  optionLabel="name"
+                                  optionValue="name"
+                                  placeholder="Seleccione"
+                              />
+                          </div>
+                      )}
+
+                      {esCasoIncumplimientoGrave(formData) && (
+                          <div className="col-12">
+                              <IncumplimientoGraveFields
+                                  value={incumplimientoGrave}
+                                  onChange={(campo, valor) =>
+                                      setIncumplimientoGrave((prev) => ({
+                                          ...prev,
+                                          [campo]: valor
+                                      }))
+                                  }
+                              />
+                          </div>
+                      )}
+
+                      {formData.tipoDespido === 'Disciplinario' && formData.despidoDisciplinario === 'Otros Especificar' && (
+                          <div className="field col-12 md:col-4">
+                              <label htmlFor="otroDespidoDisciplinario">Especificar:</label>
+                              <InputText
+                                  id="otroDespidoDisciplinario"
+                                  value={formData.otroDespidoDisciplinario ?? ''}
+                                  onChange={(e) => handleChange({ target: { name: 'otroDespidoDisciplinario', value: e.target.value || null } })}
+                                  placeholder="Especificar otra motivo"
+                              />
+                          </div>
+                      )}
+
+                      {formData.tipoDespido === 'Necesidades de la Empresa' && (
+                          <div className="field col-12 md:col-4">
+                              <label htmlFor="anosServicios">Se pagaron años de Servicios</label>
+                              <div className="field-radiobutton">
+                                  <RadioButton inputId="anosServicios" name="anosServicios" value="Sí" checked={radioValueAnosServicio === 'Sí'} onChange={(e) => setRadioValueAnosServicio(e.value)} />
+                                  <label htmlFor="anosServicios">Sí</label>
+                              </div>
+                              <div className="field-radiobutton">
+                                  <RadioButton inputId="anosServicios2" name="anosServicios" value="No" checked={radioValueAnosServicio === 'No'} onChange={(e) => setRadioValueAnosServicio(e.value)} />
+                                  <label htmlFor="anosServicios2">No</label>
+                              </div>
+                              <label htmlFor="mesAviso">Se pagó mes de aviso</label>
+                              <div className="field-radiobutton">
+                                  <RadioButton inputId="mesAviso" name="mesAviso" value="Sí" checked={radioValueMesAviso === 'Sí'} onChange={(e) => setRadioValueMesAviso(e.value)} />
+                                  <label htmlFor="mesAviso">Sí</label>
+                              </div>
+                              <div className="field-radiobutton">
+                                  <RadioButton inputId="mesAviso2" name="mesAviso" value="No" checked={radioValueMesAviso === 'No'} onChange={(e) => setRadioValueMesAviso(e.value)} />
+                                  <label htmlFor="mesAviso2">No</label>
+                              </div>
+                          </div>
+                      )}
+
+                      <div className="field col-12 md:col-4">
+                          <label htmlFor="finiquito">Finiquito/Entrega Reserva</label>
+                          <div className="field-radiobutton">
+                              <RadioButton inputId="finiquito" name="finiquito" value="Sí" checked={radioValueFiniquito === 'Sí'} onChange={(e) => setRadioValueFiniquito(e.value)} />
+                              <label htmlFor="finiquito">Sí</label>
+                          </div>
+                          <div className="field-radiobutton">
+                              <RadioButton inputId="finiquito2" name="finiquito" value="No" checked={radioValueFiniquito === 'No'} onChange={(e) => setRadioValueFiniquito(e.value)} />
+                              <label htmlFor="finiquito2">No</label>
+                          </div>
+                      </div>
+
+                      <div className="field col-12 md:col-4">
+                          <label htmlFor="prestacionesAdeudadas">Prestaciones Adeudadas</label>
+                          <MultiSelect
+                              id="prestacionesAdeudadas"
+                              value={dropdownItemPrestacionesAdeudada}
+                              onChange={(e) => setDropdownItemPrestacionesAdeudada(e.value)}
+                              options={dropdownItemsPrestacionesAdeudadas}
+                              optionLabel="name"
+                              placeholder="Seleccione"
+                              maxSelectedLabels={3}
+                              className="w-full md:w-20rem"
+                              selectedItemsLabel="{0} elementos seleccionados"
+                          />
+                      </div>
+                  </div>
+              </div>
+          </div>
+          <Button
+              icon="pi pi-save"
+              label={isEdit ? 'Actualizar Demanda' : 'Registrar Demanda'}
+              className="p-button-rounded p-button-success"
+              style={{
+                  position: 'fixed',
+                  bottom: '20px',
+                  right: '20px',
+                  zIndex: 9999,
+                  fontSize: '1.3rem'
+              }}
+              onClick={handleSubmit as any}
+          />
+          {isEdit && (
+              <>
+                  {/* === MATERIAS (selección y botones generados) === */}
+                  <div className="col-12">
+                      <div className="card">
+                          <h5>Materias</h5>
+
+                          {/* Mensajes de error */}
+                          <Messages ref={message} />
+
+                          <div className="p-fluid formgrid grid">
+                              <div className="field col-12 md:col-6">
+                                  <Dropdown id="materia" value={null} options={dropdownItemsMateria} optionLabel="name" placeholder="Seleccione una materia" onChange={(e) => handleAddButton(e.value)} />
+                              </div>
+                          </div>
+
+                          <div className="mt-3 flex flex-wrap gap-2">
+                              {generatedButtons.map((item) => (
+                                  <Button key={item.code} label={item.name} icon="pi pi-times" className="p-button-outlined p-button-sm" onClick={() => handleRemoveButton(item.code)} />
+                              ))}
+                          </div>
+                      </div>
+                  </div>
+              </>
+          )}
+      </div>
   );
 };
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { getRutValidationError, isForeignDocument, normalizeRut } from '@/utils/rut';
 import { abogadoPatrocinanteIdSchema } from '@/lib/abogados/asignacion';
 import { esCasoIncumplimientoGrave, incumplimientoGravePayloadSchema } from '@/lib/demandas/incumplimientoGravePayload';
 
@@ -98,27 +99,22 @@ const requiredEmail = (field: string, max = 320) =>
     })
     .pipe(z.string().email({ message: 'El correo electrónico no tiene un formato válido.' }));
 
-const rutField = (field: string) =>
-  requiredString(field, 30).refine((value) => /^[0-9Kk.-]+$/.test(value), {
-    message: `El campo '${field}' contiene caracteres inválidos (solo dígitos, 'K', puntos o guión).`,
+const rutField = (field: string, allowForeign = false) =>
+  z.string().trim().max(30).transform((value, ctx) => {
+    if (allowForeign && isForeignDocument(value)) return value;
+    const error = getRutValidationError(value);
+    if (error) {
+      ctx.addIssue({ code: 'custom', message: `El campo '${field}': ${error}` });
+      return z.NEVER;
+    }
+    return normalizeRut(value);
   });
 
 const optionalRutField = (field: string) =>
-  z
-    .union([z.string(), z.number(), z.null(), z.undefined()])
-    .transform((value, ctx) => {
-      if (value === undefined || value === null || value === '') return undefined;
-      const sanitized = sanitizeText(String(value).toUpperCase(), 30);
-      if (!/^[0-9K.-]+$/.test(sanitized)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `El campo '${field}' contiene caracteres inválidos (solo dígitos, 'K', puntos o guión).`,
-        });
-        return z.NEVER;
-      }
-      return sanitized;
-    })
-    .optional();
+  z.preprocess((value) => {
+    if (value == null || (typeof value === 'string' && !value.trim())) return undefined;
+    return value;
+  }, rutField(field).optional());
 
 const booleanField = (field: string) =>
   z
@@ -241,6 +237,13 @@ export const demandadoSolUpdateSchema = demandadoSolSchema.extend({
     .optional(),
 });
 
+export const demandaIdentityUpdateSchema = z.object({
+  run: rutField('run', true).optional(),
+  rutRazonSocial: rutField('rutRazonSocial').optional(),
+  runRepresentanteLegal: optionalRutField('runRepresentanteLegal'),
+  demandadoSols: z.array(demandadoSolUpdateSchema).max(MAX_DEMANDADO_SOLIDARIOS).optional(),
+});
+
 export const demandaPayloadSchema = z
   .object({
     abogadoPatrocinanteId: abogadoPatrocinanteIdSchema.optional().transform((value) => value ?? null),
@@ -249,7 +252,7 @@ export const demandaPayloadSchema = z
     nombres: requiredString('nombres', 120),
     apPaterno: requiredString('apPaterno', 120),
     apMaterno: requiredString('apMaterno', 120),
-    run: rutField('run'),
+    run: rutField('run', true),
     fechaNacimiento: requiredISODate('fechaNacimiento'),
     nacionalidad: requiredString('nacionalidad', 120),
     correoElectronico: requiredEmail('correoElectronico', 320),

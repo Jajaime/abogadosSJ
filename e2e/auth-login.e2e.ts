@@ -4,7 +4,7 @@ test('muestra el formulario de login', async ({ page }) => {
   await page.goto('/auth/login');
 
   await expect(
-    page.getByText('Bienvenidos a Ss&Cía')
+    page.getByText('Bienvenidos a Salas & Jeria', { exact: true })
   ).toBeVisible();
 
   await expect(
