@@ -91,9 +91,16 @@ export const useRut = (
      * Actualiza el valor mientras el usuario escribe.
      */
     const onChange = (raw: string): void => {
-        setState(
-            evaluateDocument(raw, mode, required)
+        const result = evaluateDocument(
+            raw,
+            mode,
+            required
         );
+
+        setState({
+            ...result,
+            value: raw
+        });
     };
 
     /**
