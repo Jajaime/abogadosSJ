@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { Button } from 'primereact/button';
 import { Password } from 'primereact/password';
 import { apiFetch } from '@/utils/apiClient';
+import styles from './PasswordForm.module.scss';
 
 const fields = [
   { key: 'currentPassword', label: 'Contraseña actual', autoComplete: 'current-password', maxLength: 255 },
@@ -14,6 +15,7 @@ const fields = [
 const emptyForm = { currentPassword: '', newPassword: '', confirmation: '' };
 
 export default function PasswordForm() {
+  const formId = useId();
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -60,9 +62,9 @@ export default function PasswordForm() {
       <p>Al cambiar tu contraseña, se cerrarán las demás sesiones de tu cuenta.</p>
       {fields.map(({ key, label, autoComplete, maxLength }) => (
         <div className="field" key={key}>
-          <label htmlFor={key}>{label}</label>
+          <label htmlFor={`${formId}-${key}`}>{label}</label>
           <Password
-            inputId={key}
+            inputId={`${formId}-${key}`}
             autoComplete={autoComplete}
             value={form[key]}
             onChange={(event) => {
@@ -75,6 +77,12 @@ export default function PasswordForm() {
             disabled={saving}
             feedback={false}
             toggleMask
+            className={styles.password}
+            inputClassName={styles.input}
+            pt={{
+              showIcon: { 'aria-label': 'Mostrar contraseña' },
+              hideIcon: { 'aria-label': 'Ocultar contraseña' },
+            }}
           />
         </div>
       ))}

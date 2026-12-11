@@ -24,13 +24,19 @@
     flex: 0 0 auto;
     align-items: center;
     gap: .75rem;
+    width: 100%;
     margin-top: auto;
     padding: .875rem .75rem;
+    border: 0;
     border-top: 1px solid rgba(255, 255, 255, .3);
+    background: transparent;
     color: #fff;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
 
     &:hover,
-    &[aria-current="page"] {
+    &[aria-expanded="true"] {
         background-color: rgba(255, 255, 255, .15);
     }
 

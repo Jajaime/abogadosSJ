@@ -1,0 +1,79 @@
+$account-blue: #024f97;
+
+.dialog {
+    width: min(52rem, calc(100vw - 4rem));
+}
+
+.header.header {
+    background: $account-blue;
+    color: #fff;
+}
+
+.closeButton.closeButton {
+    color: #fff;
+
+    &:hover,
+    &:focus-visible {
+        background: rgba(255, 255, 255, .18);
+        color: #fff;
+    }
+
+    &:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 2px;
+    }
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr);
+    min-height: 27rem;
+    border-top: 1px solid var(--surface-border);
+}
+
+.navigation {
+    display: flex;
+    flex-direction: column;
+    gap: .375rem;
+    padding: 1.25rem .875rem;
+    border-right: 1px solid var(--surface-border);
+    background-color: var(--surface-ground);
+
+    button {
+        display: flex;
+        align-items: center;
+        gap: .625rem;
+        padding: .75rem;
+        border: 1px solid transparent;
+        border-radius: .5rem;
+        background-color: transparent;
+        color: var(--text-color);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+
+        &:hover {
+            background-color: var(--surface-hover);
+        }
+
+        &[aria-pressed='true'] {
+            border-color: $account-blue;
+            background-color: $account-blue;
+            color: #fff;
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--primary-color);
+            outline-offset: 2px;
+        }
+    }
+}
+
+.section {
+    padding: 1.5rem 1.75rem;
+
+    h2 {
+        margin: 0 0 1.25rem;
+        font-size: 1.4rem;
+    }
+}

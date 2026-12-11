@@ -136,7 +136,7 @@ const Layout = ({ children }: ChildContainerProps) => {
             <AppTopbar ref={topbarRef} />
             <div ref={sidebarRef} className="layout-sidebar">
               <Suspense fallback={null}>
-                <AppSidebar onAccountNavigate={hideMenu} />
+                <AppSidebar />
               </Suspense>
             </div>
             <div className="layout-main-container">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { Button } from 'primereact/button';
 import { InputText } from 'primereact/inputtext';
 import { useAccountSession } from '@/layout/context/sessioncontext';
@@ -13,6 +13,7 @@ const roleLabels: Record<string, string> = {
 };
 
 export default function ProfileForm() {
+  const formId = useId();
   const { name, email, roles, loading, setName } = useAccountSession();
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -55,9 +56,9 @@ export default function ProfileForm() {
   return (
     <form onSubmit={save} className="p-fluid mb-4" style={{ maxWidth: '32rem' }}>
       <div className="field">
-        <label htmlFor="perfil-nombre">Nombre visible</label>
+        <label htmlFor={`${formId}-nombre`}>Nombre visible</label>
         <InputText
-          id="perfil-nombre"
+          id={`${formId}-nombre`}
           autoComplete="name"
           value={value}
           onChange={(event) => {
@@ -71,12 +72,12 @@ export default function ProfileForm() {
         />
       </div>
       <div className="field">
-        <label htmlFor="perfil-correo">Correo de acceso</label>
-        <InputText id="perfil-correo" value={email} readOnly />
+        <label htmlFor={`${formId}-correo`}>Correo de acceso</label>
+        <InputText id={`${formId}-correo`} value={email} readOnly />
       </div>
       <div className="field">
-        <label htmlFor="perfil-roles">Rol</label>
-        <InputText id="perfil-roles" value={roles.map((role) => roleLabels[role] ?? role).join(', ') || 'Sin rol asignado'} readOnly />
+        <label htmlFor={`${formId}-roles`}>Rol</label>
+        <InputText id={`${formId}-roles`} value={roles.map((role) => roleLabels[role] ?? role).join(', ') || 'Sin rol asignado'} readOnly />
       </div>
       <Button type="submit" label="Guardar nombre" loading={saving} disabled={!canSave} />
       {success && <p className="mt-2" role="status">{success}</p>}
