@@ -3,10 +3,11 @@
 
 import { useEffect, useState } from 'react';
 
-type MeResponse = { roles?: string[] } | null;
+type MeResponse = { roles?: string[]; name?: string | null } | null;
 
 export function useSession() {
   const [roles, setRoles] = useState<string[]>([]);
+  const [name, setName] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -24,7 +25,8 @@ export function useSession() {
         }
         const data: MeResponse = await res.json().catch(() => null);
         if (alive) {
-          setRoles(Array.isArray(data?.roles) ? data!.roles : []);
+          setRoles(Array.isArray(data?.roles) ? data.roles : []);
+          setName(typeof data?.name === 'string' ? data.name.trim() || null : null);
           setLoading(false);
         }
       } catch {
@@ -40,5 +42,5 @@ export function useSession() {
     };
   }, []);
 
-  return { roles, loading };
+  return { roles, name, loading };
 }
