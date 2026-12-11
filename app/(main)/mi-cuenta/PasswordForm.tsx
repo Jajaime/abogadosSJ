@@ -4,7 +4,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { Button } from 'primereact/button';
 import { Password } from 'primereact/password';
 import { apiFetch } from '@/utils/apiClient';
-import styles from './PasswordForm.module.scss';
+import styles from '@/styles/PasswordField.module.scss';
 
 const fields = [
   { key: 'currentPassword', label: 'Contraseña actual', autoComplete: 'current-password', maxLength: 255 },

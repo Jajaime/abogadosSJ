@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { InputText } from 'primereact/inputtext';
 import { Password } from 'primereact/password';
+import passwordStyles from '@/styles/PasswordField.module.scss';
 import type { MultiSelectChangeEvent } from 'primereact/multiselect';
 import { MultiSelect } from 'primereact/multiselect';
 import { Button } from 'primereact/button';
@@ -195,14 +196,19 @@ const UsuarioForm: React.FC = () => {
           <div className="field col-12">
             <label htmlFor="password">{isEdit ? 'Cambiar contraseña (opcional)' : 'Contraseña'}</label>
             <Password
-              id="password"
+              inputId="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               toggleMask
               feedback
               placeholder={isEdit ? 'Deja vacío para no modificar' : 'Ingresa una contraseña segura'}
               disabled={submitting}
-              inputStyle={{ width: '100%' }}
+              className={passwordStyles.password}
+              inputClassName={passwordStyles.input}
+              pt={{
+                showIcon: { 'aria-label': 'Mostrar contraseña' },
+                hideIcon: { 'aria-label': 'Ocultar contraseña' },
+              }}
             />
           </div>
           <div className="field col-12">
