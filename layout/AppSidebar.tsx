@@ -1,25 +1,24 @@
 'use client';
 
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { useState } from 'react';
 import { useAccountSession } from './context/sessioncontext';
 import AppMenu from './AppMenu';
+import AccountDialog from '@/app/(main)/mi-cuenta/AccountDialog';
 
-const accountPath = '/mi-cuenta';
-
-const AppSidebar = ({ onAccountNavigate }: { onAccountNavigate: () => void }) => {
-    const pathname = usePathname();
+const AppSidebar = () => {
+    const [accountVisible, setAccountVisible] = useState(false);
     const { roles, name } = useAccountSession();
     const initials = name?.split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0]).join('').toLocaleUpperCase('es-CL');
 
     return (
         <>
             <AppMenu roles={roles} />
-            <Link
-                href={accountPath}
+            <button
+                type="button"
                 className="layout-sidebar-account"
-                aria-current={pathname === accountPath ? 'page' : undefined}
-                onNavigate={onAccountNavigate}
+                aria-haspopup="dialog"
+                aria-expanded={accountVisible}
+                onClick={() => setAccountVisible(true)}
             >
                 <span className="layout-sidebar-account-avatar" aria-hidden="true">
                     {initials || <i className="pi pi-user" />}
@@ -28,7 +27,8 @@ const AppSidebar = ({ onAccountNavigate }: { onAccountNavigate: () => void }) =>
                     <span className="layout-sidebar-account-label">Mi cuenta</span>
                     {name && <span className="layout-sidebar-account-name">{name}</span>}
                 </span>
-            </Link>
+            </button>
+            <AccountDialog visible={accountVisible} onHide={() => setAccountVisible(false)} />
         </>
     );
 };
