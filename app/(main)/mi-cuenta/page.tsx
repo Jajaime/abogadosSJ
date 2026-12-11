@@ -1,3 +1,4 @@
+import PasswordForm from './PasswordForm';
 import ProfileForm from './ProfileForm';
 
 export default function MiCuentaPage() {
@@ -10,7 +11,7 @@ export default function MiCuentaPage() {
             </section>
             <section aria-labelledby="cuenta-seguridad">
                 <h2 id="cuenta-seguridad">Seguridad</h2>
-                <p>El cambio de contraseña estará disponible en una etapa posterior.</p>
+                <PasswordForm />
             </section>
         </div>
     );
