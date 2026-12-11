@@ -1,17 +1,13 @@
 'use client';
 
-import React, { useContext, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import AppMenuitem from './AppMenuitem';
-import { LayoutContext } from './context/layoutcontext';
 import { MenuProvider } from './context/menucontext';
 import type { AppMenuItem } from '@/types';
 import { can } from '@/lib/authz';
-import { useSession } from '@/hooks/useSession';
 import { BRANDING } from '@/lib/config/branding';
 
-const AppMenu = () => {
-  const { layoutConfig } = useContext(LayoutContext);
-  const { roles } = useSession(); // ← viene de /api/me
+const AppMenu = ({ roles }: { roles: string[] }) => {
 
   const model: AppMenuItem[] = [
     {

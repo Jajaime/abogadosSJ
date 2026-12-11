@@ -8,6 +8,7 @@ import { prisma } from '@/lib/prisma';
 import {
   buildSessionCookies,
   createUserSession,
+  revokeSession,
 } from '@/lib/auth.server';
 
 import {
@@ -168,6 +169,16 @@ export async function POST(request: Request) {
       user.roles ?? [],
       { remember }
     );
+
+    // Una contraseña cambiada mientras se emitía la sesión invalida este ingreso.
+    const credentials = await prisma.usuario.findUnique({
+      where: { id: user.id },
+      select: { passwordHash: true },
+    });
+    if (credentials?.passwordHash !== user.passwordHash) {
+      await revokeSession(issued.session.sessionId);
+      return NextResponse.json({ error: 'Credenciales inválidas' }, { status: 401, headers: noStore });
+    }
 
     const response = NextResponse.json(
       {
