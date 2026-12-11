@@ -2,12 +2,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { apiFetch } from '@/utils/apiClient';
 
-type MeResponse = { roles?: string[]; name?: string | null } | null;
+type MeResponse = { roles?: string[]; name?: string | null; email?: string | null } | null;
 
 export function useSession() {
   const [roles, setRoles] = useState<string[]>([]);
   const [name, setName] = useState<string | null>(null);
+  const [email, setEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -15,7 +17,7 @@ export function useSession() {
 
     (async () => {
       try {
-        const res = await fetch('/api/me', { cache: 'no-store' });
+        const res = await apiFetch('/api/me', { cache: 'no-store' });
         if (!res.ok) {
           if (alive) {
             setRoles([]);
@@ -26,6 +28,7 @@ export function useSession() {
         const data: MeResponse = await res.json().catch(() => null);
         if (alive) {
           setRoles(Array.isArray(data?.roles) ? data.roles : []);
+          setEmail(typeof data?.email === 'string' ? data.email : null);
           setName(typeof data?.name === 'string' ? data.name.trim() || null : null);
           setLoading(false);
         }
@@ -42,5 +45,5 @@ export function useSession() {
     };
   }, []);
 
-  return { roles, name, loading };
+  return { roles, name, email, loading, setName };
 }

@@ -2,14 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useSession } from '@/hooks/useSession';
+import { useAccountSession } from './context/sessioncontext';
 import AppMenu from './AppMenu';
 
 const accountPath = '/mi-cuenta';
 
 const AppSidebar = ({ onAccountNavigate }: { onAccountNavigate: () => void }) => {
     const pathname = usePathname();
-    const { roles, name } = useSession();
+    const { roles, name } = useAccountSession();
     const initials = name?.split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0]).join('').toLocaleUpperCase('es-CL');
 
     return (

@@ -5,6 +5,7 @@ import React, { useContext, useEffect, useRef, Suspense } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEventListener, useUnmountEffect } from 'primereact/hooks';
 import { classNames } from 'primereact/utils';
+import { SessionProvider } from './context/sessioncontext';
 import AppFooter from './AppFooter';
 import AppSidebar from './AppSidebar';
 import AppTopbar from './AppTopbar';
@@ -130,20 +131,22 @@ const Layout = ({ children }: ChildContainerProps) => {
 
       {/* ⬇️ NUEVO: Envuelve TODO el layout con el guard */}
       <AuthGate fallback={<div className="p-4">Cargando sesión…</div>}>
-        <div className={containerClass}>
-          <AppTopbar ref={topbarRef} />
-          <div ref={sidebarRef} className="layout-sidebar">
-            <Suspense fallback={null}>
-              <AppSidebar onAccountNavigate={hideMenu} />
-            </Suspense>
+        <SessionProvider>
+          <div className={containerClass}>
+            <AppTopbar ref={topbarRef} />
+            <div ref={sidebarRef} className="layout-sidebar">
+              <Suspense fallback={null}>
+                <AppSidebar onAccountNavigate={hideMenu} />
+              </Suspense>
+            </div>
+            <div className="layout-main-container">
+              <div className="layout-main">{children}</div>
+              <AppFooter />
+            </div>
+            <AppConfig />
+            <div className="layout-mask"></div>
           </div>
-          <div className="layout-main-container">
-            <div className="layout-main">{children}</div>
-            <AppFooter />
-          </div>
-          <AppConfig />
-          <div className="layout-mask"></div>
-        </div>
+        </SessionProvider>
       </AuthGate>
     </>
   );
